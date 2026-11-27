@@ -1,32 +1,26 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
-import { jwtVerify } from 'jose';
-import { SECRET_KEY } from '@/lib/auth';
+import { getSessionUser } from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get('zawiyah_session')?.value;
+  const user = await getSessionUser();
 
-    if (!token) {
-      return NextResponse.json({ success: false, user: null }, { status: 401 });
-    }
-
-    const { payload } = await jwtVerify(token, SECRET_KEY);
-
-    return NextResponse.json({
-      success: true,
-      user: {
-        id: payload.id,
-        username: payload.username,
-        nama_lengkap: payload.nama_lengkap,
-        email: payload.email,
-        role: payload.role,
-        zawiyah_id: payload.zawiyah_id,
-        divisi_id: payload.divisi_id,
-      },
-    });
-  } catch (error) {
+  if (!user) {
     return NextResponse.json({ success: false, user: null }, { status: 401 });
   }
+
+  return NextResponse.json({
+    success: true,
+    user: {
+      id: user.id,
+      username: user.username,
+      nama_lengkap: user.nama_lengkap,
+      email: user.email,
+      role: user.role,
+      zawiyah_id: user.zawiyah_id,
+      divisi_id: user.divisi_id,
+      authType: user.authType,
+    },
+  });
 }

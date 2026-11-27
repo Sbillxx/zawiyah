@@ -79,6 +79,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       message: 'Login berhasil.',
+      token,
       user: {
         id: user.id,
         username: user.username,

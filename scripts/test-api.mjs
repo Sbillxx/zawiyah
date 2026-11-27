@@ -6,18 +6,21 @@
  */
 
 const BASE_URL = process.argv[2] || process.env.TEST_BASE_URL || 'http://localhost:3000';
+const DEFAULT_API_KEY = process.env.SAJADA_API_KEY || 'sajada-api-key-idrisiyyah-2026';
 
 console.log(`\n======================================================`);
 console.log(`🚀 SAJADA API Automated Test Suite`);
 console.log(`🎯 Target Base URL: ${BASE_URL}`);
+console.log(`🔑 Testing API Key: ${DEFAULT_API_KEY}`);
 console.log(`⏰ Timestamp: ${new Date().toISOString()}`);
 console.log(`======================================================\n`);
 
 let sessionCookie = '';
+let bearerJwtToken = '';
 const testResults = [];
 
 async function runTest(testName, fn) {
-  process.stdout.write(`⏳ Testing: ${testName.padEnd(45, ' ')} `);
+  process.stdout.write(`⏳ Testing: ${testName.padEnd(52, ' ')} `);
   const start = Date.now();
   try {
     const res = await fn();
@@ -38,7 +41,7 @@ async function apiFetch(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  if (sessionCookie) {
+  if (sessionCookie && !options.skipCookie) {
     headers['Cookie'] = sessionCookie;
   }
 
@@ -94,7 +97,7 @@ async function main() {
   });
 
   // 5. Auth: Login with Default Superadmin
-  await runTest('5. POST /api/auth/login (Super Admin Authentication)', async () => {
+  await runTest('5. POST /api/auth/login (Obtain Session & JWT Token)', async () => {
     const { status, data } = await apiFetch('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({
@@ -106,16 +109,20 @@ async function main() {
     if (status !== 200 || !data.success) {
       throw new Error(`Login failed (HTTP ${status}): ${data?.message || 'Invalid Credentials'}`);
     }
+    bearerJwtToken = data.token || '';
+    if (!bearerJwtToken) {
+      throw new Error('Response did not contain JWT token');
+    }
     return `User: ${data.user?.nama_lengkap} [${data.user?.role}]`;
   });
 
   // 6. Auth: Check Active Session (Cookie Verification)
-  await runTest('6. GET /api/auth/me (Verify Authenticated Session)', async () => {
+  await runTest('6. GET /api/auth/me (Verify Cookie Session)', async () => {
     const { status, data } = await apiFetch('/api/auth/me');
     if (status !== 200 || !data.success) {
       throw new Error(`Session verify failed (HTTP ${status})`);
     }
-    return `Authenticated as: ${data.user?.username} (${data.user?.role})`;
+    return `Authenticated as: ${data.user?.username} (${data.user?.role}, type: ${data.user?.authType})`;
   });
 
   // 7. Protected: Get Users List
@@ -144,14 +151,80 @@ async function main() {
     const { status, data } = await apiFetch('/api/auth/logout', { method: 'POST' });
     if (status !== 200 || !data.success) throw new Error(`HTTP ${status}`);
     sessionCookie = '';
-    return 'Session Cleared';
+    return 'Session Cookie Cleared';
   });
 
   // 11. Verify session cleared
-  await runTest('11. GET /api/auth/me (Verify Denied after Logout)', async () => {
-    const { status, data } = await apiFetch('/api/auth/me');
+  await runTest('11. GET /api/auth/me (Verify Denied Without Credentials)', async () => {
+    const { status, data } = await apiFetch('/api/auth/me', { skipCookie: true });
     if (status === 401 && !data.success) {
       return 'Properly rejected with 401 Unauthorized';
+    }
+    throw new Error(`Expected 401 Unauthorized, got HTTP ${status}`);
+  });
+
+  // 12. External Auth: Bearer Token on /api/auth/me (No Cookie)
+  await runTest('12. GET /api/auth/me (Bearer Token Auth)', async () => {
+    if (!bearerJwtToken) throw new Error('No JWT token available from login');
+    const { status, data } = await apiFetch('/api/auth/me', {
+      skipCookie: true,
+      headers: {
+        Authorization: `Bearer ${bearerJwtToken}`,
+      },
+    });
+    if (status !== 200 || !data.success) throw new Error(`HTTP ${status}: ${data?.message}`);
+    if (data.user?.authType !== 'bearer') throw new Error(`Expected authType 'bearer', got ${data.user?.authType}`);
+    return `Verified Bearer for ${data.user?.nama_lengkap}`;
+  });
+
+  // 13. External Auth: Bearer Token on Protected Resource (No Cookie)
+  await runTest('13. GET /api/jamaah/search (Bearer Token on Protected API)', async () => {
+    if (!bearerJwtToken) throw new Error('No JWT token available');
+    const { status, data } = await apiFetch('/api/jamaah/search?q=Asep&limit=2', {
+      skipCookie: true,
+      headers: {
+        Authorization: `Bearer ${bearerJwtToken}`,
+      },
+    });
+    if (status !== 200 && status !== 500 && status !== 503) throw new Error(`HTTP ${status}`);
+    return `Bearer Access Authorized (Found: ${data?.total ?? 0})`;
+  });
+
+  // 14. Server-to-Server Auth: Static x-api-key Header
+  await runTest('14. GET /api/auth/me (Static x-api-key Header)', async () => {
+    const { status, data } = await apiFetch('/api/auth/me', {
+      skipCookie: true,
+      headers: {
+        'x-api-key': DEFAULT_API_KEY,
+      },
+    });
+    if (status !== 200 || !data.success) throw new Error(`HTTP ${status}: ${data?.message}`);
+    if (data.user?.authType !== 'api_key') throw new Error(`Expected authType 'api_key', got ${data.user?.authType}`);
+    return `Authenticated as: ${data.user?.nama_lengkap} [Role: ${data.user?.role}]`;
+  });
+
+  // 15. Server-to-Server Auth: API Key on Protected Resource
+  await runTest('15. GET /api/jamaah/search (API Key on Protected API)', async () => {
+    const { status, data } = await apiFetch('/api/jamaah/search?q=Asep&limit=2', {
+      skipCookie: true,
+      headers: {
+        'x-api-key': DEFAULT_API_KEY,
+      },
+    });
+    if (status !== 200 && status !== 500 && status !== 503) throw new Error(`HTTP ${status}`);
+    return `API Key Authorized (Found: ${data?.total ?? 0})`;
+  });
+
+  // 16. Security: Invalid API Key Rejection
+  await runTest('16. GET /api/auth/me (Reject Invalid API Key)', async () => {
+    const { status, data } = await apiFetch('/api/auth/me', {
+      skipCookie: true,
+      headers: {
+        'x-api-key': 'invalid-secret-key-9999',
+      },
+    });
+    if (status === 401 && !data.success) {
+      return 'Properly rejected invalid API key with 401';
     }
     throw new Error(`Expected 401 Unauthorized, got HTTP ${status}`);
   });
