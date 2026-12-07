@@ -53,6 +53,7 @@ const INITIAL_FORM: Partial<Zawiyah> = {
 };
 
 export default function AdminZawiyah({ zawiyahList: initialList, currentUser }: Props) {
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const [list, setList] = useState<Zawiyah[]>(initialList);
   const [search, setSearch] = useState('');
   const [filterTipe, setFilterTipe] = useState('ALL');
@@ -458,13 +459,15 @@ export default function AdminZawiyah({ zawiyahList: initialList, currentUser }: 
             )}
           </div>
 
-          <button
-            onClick={handleOpenAdd}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer w-full sm:w-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Cabang Zawiyah</span>
-          </button>
+          {isSuperAdmin && (
+            <button
+              onClick={handleOpenAdd}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Cabang Zawiyah</span>
+            </button>
+          )}
         </div>
 
         {/* Zawiyah Grid */}
@@ -534,35 +537,37 @@ export default function AdminZawiyah({ zawiyahList: initialList, currentUser }: 
                   </div>
                 </div>
 
-                {/* Card Action Buttons */}
-                <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#243324]/8 dark:border-white/8">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenAssignModal(z)}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 text-xs font-medium transition-colors cursor-pointer"
-                    title="Tunjuk / Ganti Ketua Zawiyah dari Database Jamaah"
-                  >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>{z.ketua_zawiyah ? 'Kelola Ketua' : 'Tunjuk Ketua'}</span>
-                  </button>
+                {/* Card Action Buttons (Hanya Super Admin) */}
+                {isSuperAdmin && (
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#243324]/8 dark:border-white/8">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenAssignModal(z)}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-800 dark:text-emerald-300 border border-emerald-500/25 text-xs font-medium transition-colors cursor-pointer"
+                      title="Tunjuk / Ganti Ketua Zawiyah dari Database Jamaah"
+                    >
+                      <UserCheck className="w-3.5 h-3.5" />
+                      <span>{z.ketua_zawiyah ? 'Kelola Ketua' : 'Tunjuk Ketua'}</span>
+                    </button>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(z)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 text-xs font-medium hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" /> Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleOpenDelete(z)}
-                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-400 text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" /> Hapus
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(z)}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400 text-xs font-medium hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer"
+                      >
+                        <Pencil className="w-3 h-3" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDelete(z)}
+                        className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-400 text-xs font-medium hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" /> Hapus
+                      </button>
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             );
           })}

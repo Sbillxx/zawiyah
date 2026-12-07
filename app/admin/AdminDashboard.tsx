@@ -386,7 +386,7 @@ export default function AdminDashboard({
               <div className="hidden lg:flex xl:hidden items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/70 dark:bg-white/5 border border-[#243324]/10 dark:border-white/10 text-xs shrink-0 whitespace-nowrap">
                 <UserCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 font-medium whitespace-nowrap">
-                  {currentUser.role === 'ADMIN_ZAWIYAH' ? 'Ketua' : 'Super Admin'}
+                  {currentUser.role === 'ADMIN_ZAWIYAH' ? 'Ketua' : currentUser.role === 'ADMIN_EKSEKUTIF' ? 'Eksekutif' : 'Super Admin'}
                 </span>
               </div>
             )}

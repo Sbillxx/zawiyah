@@ -58,6 +58,7 @@ const INITIAL_FORM: Partial<Jamaah> = {
 export default function AdminJamaah({ jamaahList: initialList, zawiyahList, currentUser: initialUser }: Props) {
   const [currentUser, setCurrentUser] = useState<any>(initialUser || null);
   const isZawiyahAdmin = currentUser?.role === 'ADMIN_ZAWIYAH';
+  const canEditJamaah = currentUser?.role === 'SUPER_ADMIN' || isZawiyahAdmin;
   const assignedZawiyah = zawiyahList.find((z) => z.id === currentUser?.zawiyah_id) || (isZawiyahAdmin ? zawiyahList.find((z) => z.id === 'ZW-004') : null);
 
   const [list, setList] = useState<Jamaah[]>(initialList);
@@ -491,13 +492,15 @@ export default function AdminJamaah({ jamaahList: initialList, zawiyahList, curr
             )}
           </div>
 
-          <button
-            onClick={handleOpenAdd}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer w-full sm:w-auto"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Tambah Jamaah Baru</span>
-          </button>
+          {canEditJamaah && (
+            <button
+              onClick={handleOpenAdd}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Tambah Jamaah Baru</span>
+            </button>
+          )}
         </div>
 
         {/* Data Table with Action Column */}
@@ -618,20 +621,24 @@ export default function AdminJamaah({ jamaahList: initialList, zawiyahList, curr
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => handleOpenEdit(j)}
-                            title="Edit Data"
-                            className="p-1.5 rounded-lg border border-[#243324]/10 dark:border-white/10 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleOpenDelete(j)}
-                            title="Hapus / Nonaktifkan"
-                            className="p-1.5 rounded-lg border border-[#243324]/10 dark:border-white/10 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {canEditJamaah && (
+                            <>
+                              <button
+                                onClick={() => handleOpenEdit(j)}
+                                title="Edit Data"
+                                className="p-1.5 rounded-lg border border-[#243324]/10 dark:border-white/10 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleOpenDelete(j)}
+                                title="Hapus / Nonaktifkan"
+                                className="p-1.5 rounded-lg border border-[#243324]/10 dark:border-white/10 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     </tr>
