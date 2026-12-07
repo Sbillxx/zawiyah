@@ -23,9 +23,11 @@ import {
   KeyRound,
   Copy,
   Check,
-  Sparkles
+  Sparkles,
+  FileSpreadsheet
 } from 'lucide-react';
 import type { Zawiyah } from '@/lib/data/ssot';
+import { exportToExcel } from '@/lib/exportExcel';
 
 interface Props {
   zawiyahList: Zawiyah[];
@@ -459,15 +461,46 @@ export default function AdminZawiyah({ zawiyahList: initialList, currentUser }: 
             )}
           </div>
 
-          {isSuperAdmin && (
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <button
-              onClick={handleOpenAdd}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer w-full sm:w-auto"
+              type="button"
+              onClick={() => {
+                exportToExcel({
+                  data: filtered.map((z, idx) => ({
+                    No: idx + 1,
+                    'Kode Zawiyah': z.id,
+                    'Nama Cabang': z.nama,
+                    'Kota / Kabupaten': z.kota,
+                    Tipe: z.tipe,
+                    'Jumlah Jamaah': z.jamaah,
+                    'Ketua Zawiyah': z.ketua_zawiyah || z.pengurus || '-',
+                    'No. WA Ketua': z.no_telp_ketua || '-',
+                  })),
+                  sheetName: 'Cabang Zawiyah',
+                  fileName: 'Data_Cabang_Zawiyah_SAJADA',
+                });
+                showToast('success', `Berhasil mengekspor ${filtered.length} cabang zawiyah ke Excel.`);
+              }}
+              disabled={filtered.length === 0}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600/10 dark:bg-emerald-500/15 hover:bg-emerald-600/20 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 dark:border-emerald-400/25 text-xs font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Cabang Zawiyah</span>
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Ekspor Excel</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-emerald-600/15 dark:bg-emerald-400/20 text-[10px] font-mono">
+                {filtered.length}
+              </span>
             </button>
-          )}
+
+            {isSuperAdmin && (
+              <button
+                onClick={handleOpenAdd}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Cabang Zawiyah</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Zawiyah Grid */}

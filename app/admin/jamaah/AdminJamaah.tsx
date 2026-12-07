@@ -22,9 +22,11 @@ import {
   AlertCircle,
   AlertTriangle,
   Eye,
-  RefreshCw
+  RefreshCw,
+  FileSpreadsheet
 } from 'lucide-react';
 import type { Jamaah, Zawiyah } from '@/lib/data/ssot';
+import { exportToExcel } from '@/lib/exportExcel';
 
 interface Props {
   jamaahList: Jamaah[];
@@ -492,15 +494,56 @@ export default function AdminJamaah({ jamaahList: initialList, zawiyahList, curr
             )}
           </div>
 
-          {canEditJamaah && (
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             <button
-              onClick={handleOpenAdd}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer w-full sm:w-auto"
+              type="button"
+              onClick={() => {
+                exportToExcel({
+                  data: filtered.map((j, idx) => ({
+                    No: idx + 1,
+                    'ID Jamaah': j.id,
+                    'Nama Lengkap': j.nama,
+                    Zawiyah: j.zawiyah,
+                    'Jenis Kelamin': j.jenisKelamin,
+                    'Tempat Lahir': j.tempatLahir || '-',
+                    'Tanggal Lahir': j.tanggalLahir || '-',
+                    Pekerjaan: j.pekerjaan || '-',
+                    Koperasi: j.koperasi || '-',
+                    'Agnia Care': j.agniaCare || '-',
+                    'No. Telepon': j.telepon || '-',
+                    Email: j.email || '-',
+                    'No. KTP': j.ktp || '-',
+                    'No. KK': j.kk || '-',
+                    Alamat: j.alamat || '-',
+                    Status: j.status,
+                  })),
+                  sheetName: 'Data Jamaah',
+                  fileName: isZawiyahAdmin && assignedZawiyah
+                    ? `Data_Jamaah_${assignedZawiyah.nama.replace(/\s+/g, '_')}`
+                    : 'Data_Jamaah_SAJADA',
+                });
+                showToast('success', `Berhasil mengekspor ${filtered.length.toLocaleString('id-ID')} data jamaah ke Excel.`);
+              }}
+              disabled={filtered.length === 0}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600/10 dark:bg-emerald-500/15 hover:bg-emerald-600/20 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 dark:border-emerald-400/25 text-xs font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Plus className="w-4 h-4" />
-              <span>Tambah Jamaah Baru</span>
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>Ekspor Excel</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-emerald-600/15 dark:bg-emerald-400/20 text-[10px] font-mono">
+                {filtered.length.toLocaleString('id-ID')}
+              </span>
             </button>
-          )}
+
+            {canEditJamaah && (
+              <button
+                onClick={handleOpenAdd}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#1F2B1D] dark:bg-[#85E7B7] text-[#F4EFE6] dark:text-[#131D12] text-xs font-semibold shadow-md hover:bg-[#2F3D2D] dark:hover:bg-[#9BF0C6] active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Tambah Jamaah Baru</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Data Table with Action Column */}

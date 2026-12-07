@@ -16,9 +16,11 @@ import {
   UserCheck,
   CheckCircle2,
   Database,
-  Users
+  Users,
+  FileSpreadsheet
 } from 'lucide-react';
 import type { Donatur } from '@/lib/data/ssot';
+import { exportToExcel } from '@/lib/exportExcel';
 
 interface Props {
   donaturList: Donatur[];
@@ -212,6 +214,36 @@ export default function AdminDonatur({ donaturList }: Props) {
               <option value="LINKED">Terhubung ke Master Jamaah ({totalLinked})</option>
               <option value="UNLINKED">Donatur Baru / Eksternal ({donaturList.length - totalLinked})</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                exportToExcel({
+                  data: filtered.map((d, idx) => ({
+                    No: idx + 1,
+                    'ID Donatur': d.id,
+                    'Nama Donatur': d.nama,
+                    Kategori: d.kategori_donatur || '-',
+                    'Jenis Kelamin': d.jenis_kelamin || '-',
+                    Pekerjaan: d.pekerjaan || '-',
+                    'No. Telepon': d.telepon || '-',
+                    'Zawiyah / Lokasi': d.zawiyah_nama || d.alamat || '-',
+                    'ID Jamaah Terhubung': d.jamaah_id || '-',
+                    Status: d.status || 'Aktif',
+                  })),
+                  sheetName: 'Data Donatur',
+                  fileName: 'Data_Donatur_SAJADA',
+                })
+              }
+              disabled={filtered.length === 0}
+              className="ml-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600/10 dark:bg-emerald-500/15 hover:bg-emerald-600/20 dark:hover:bg-emerald-500/25 text-emerald-800 dark:text-emerald-300 border border-emerald-600/25 dark:border-emerald-400/25 text-xs font-semibold shadow-sm active:scale-[0.98] transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Ekspor Excel</span>
+              <span className="px-1.5 py-0.5 rounded-md bg-emerald-600/15 dark:bg-emerald-400/20 text-[10px] font-mono">
+                {filtered.length}
+              </span>
+            </button>
           </div>
         </div>
 
