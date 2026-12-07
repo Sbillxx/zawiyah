@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
@@ -10,46 +10,13 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  Building2,
-  Users,
-  Heart,
-  ChevronRight,
-  ChevronDown,
-  ChevronUp,
-  Search,
   Sun,
   Moon,
-  Sparkles,
   Database,
   AlertTriangle
 } from 'lucide-react';
-
-interface DbUser {
-  id: number;
-  username: string;
-  nama_lengkap: string;
-  email: string;
-  role: string;
-  status: string;
-  zawiyah_id?: string | null;
-  divisi_id?: string | null;
-}
-
-const DEFAULT_ACCOUNTS = [
-  {
-    role: 'Super Admin',
-    user: 'superadmin',
-    pass: 'admin123',
-    nama: 'Super Admin Yayasan',
-    desc: 'Akses penuh seluruh cabang & data',
-    badgeBg: 'bg-[#1F2B1D]/10 dark:bg-white/10',
-    badgeText: 'text-[#1F2B1D] dark:text-[#F4EFE6]',
-    icon: ShieldCheck,
-  },
-];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -61,31 +28,25 @@ export default function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successInfo, setSuccessInfo] = useState<string | null>(null);
-  const [selectedDemo, setSelectedDemo] = useState<string | null>(null);
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [dbUsers, setDbUsers] = useState<DbUser[]>([]);
   const [dbStatus, setDbStatus] = useState<'checking' | 'connected' | 'fallback'>('checking');
-  const [showAllZawiyahPicker, setShowAllZawiyahPicker] = useState(false);
-  const [zawiyahSearch, setZawiyahSearch] = useState('');
 
-  // Fetch users from MySQL database on mount
+  // Check database connectivity status on mount
   useEffect(() => {
-    async function loadDbUsers() {
+    async function checkDbStatus() {
       try {
-        const res = await fetch('/api/users');
+        const res = await fetch('/api/db-test');
         const json = await res.json();
-        if (json.success && Array.isArray(json.users) && json.users.length > 0) {
-          setDbUsers(json.users);
+        if (json.success && json.mysql?.connected) {
           setDbStatus('connected');
         } else {
           setDbStatus('fallback');
         }
-      } catch (err) {
-        console.warn('Cannot load users from DB, using fallback demo accounts:', err);
+      } catch {
         setDbStatus('fallback');
       }
     }
-    loadDbUsers();
+    checkDbStatus();
   }, []);
 
   // Toggle dark class on root document
@@ -99,13 +60,6 @@ export default function LoginPage() {
       }
       return next;
     });
-  };
-
-  const handleSelectAccount = (userAccount: { user: string; pass: string }) => {
-    setUsername(userAccount.user);
-    setPassword(userAccount.pass);
-    setSelectedDemo(userAccount.user);
-    setError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -153,45 +107,6 @@ export default function LoginPage() {
       setError('Gagal menghubungkan ke server autentikasi: ' + err.message);
     }
   };
-
-  // Split 4 core featured accounts vs all other zawiyah branch accounts
-  const featuredAccounts = DEFAULT_ACCOUNTS.map((def) => {
-    const live = dbUsers.find((u) => u.username === def.user);
-    if (live) {
-      return {
-        ...def,
-        nama: live.nama_lengkap || def.nama,
-      };
-    }
-    return def;
-  });
-
-  const zawiyahAccounts = useMemo(() => {
-    return dbUsers
-      .filter((u) => u.role === 'ADMIN_ZAWIYAH')
-      .map((u) => ({
-        role: 'Ketua Zawiyah',
-        user: u.username,
-        pass: 'admin123',
-        nama: u.nama_lengkap,
-        zawiyahId: u.zawiyah_id || '',
-        email: u.email,
-        badgeBg: 'bg-[#8F6A38]/15 dark:bg-[#8F6A38]/40',
-        badgeText: 'text-[#7A5524] dark:text-[#E8DCC4]',
-        icon: Users,
-      }));
-  }, [dbUsers]);
-
-  const filteredZawiyahAccounts = useMemo(() => {
-    if (!zawiyahSearch.trim()) return zawiyahAccounts;
-    const q = zawiyahSearch.toLowerCase();
-    return zawiyahAccounts.filter(
-      (a) =>
-        a.user.toLowerCase().includes(q) ||
-        a.nama.toLowerCase().includes(q) ||
-        a.zawiyahId.toLowerCase().includes(q)
-    );
-  }, [zawiyahAccounts, zawiyahSearch]);
 
   return (
     <div className="relative min-h-screen bg-[#FBF9F5] dark:bg-[#131D12] text-[#243324] dark:text-[#F4EFE6] font-sans flex flex-col justify-between selection:bg-[#E8DCC4] dark:selection:bg-[#384F35] selection:text-[#1F2B1D] dark:selection:text-[#F4EFE6] transition-colors duration-500 overflow-hidden">
@@ -278,7 +193,7 @@ export default function LoginPage() {
                     Server Sedang Standby
                   </p>
                   <p className="text-[11px] text-amber-800/90 dark:text-amber-300/80 leading-relaxed">
-                    Layanan data langsung belum tersambung. Anda tetap dapat masuk menggunakan pilihan akun di bawah.
+                    Layanan data langsung belum tersambung. Silakan coba beberapa saat lagi atau hubungi administrator.
                   </p>
                 </div>
               </div>
@@ -347,9 +262,6 @@ export default function LoginPage() {
                   >
                     Kata Sandi
                   </label>
-                  <span className="text-[11px] text-[#657351] dark:text-[#A3B59E]">
-                    Default: <span className="font-mono font-semibold">admin123</span>
-                  </span>
                 </div>
                 <div className="relative">
                   <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#657351] dark:text-[#A3B59E]" />
@@ -435,153 +347,10 @@ export default function LoginPage() {
                 )}
               </button>
             </form>
-
-            {/* Quick Demo Accounts Switcher from Database */}
-            <div className="mt-6 pt-5 border-t border-[#243324]/10 dark:border-white/10 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-[#657351] dark:text-[#A3B59E] uppercase tracking-wider flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#657351] dark:text-[#A3B59E]" />
-                  Pilih Akun Cepat Utama
-                </span>
-                <span className="text-[10px] text-[#A3B59E] dark:text-[#657351] italic">
-                  Klik untuk autofill
-                </span>
-              </div>
-
-              {/* Core Featured Account: Super Admin */}
-              <div className="space-y-2">
-                {featuredAccounts.map((acc) => {
-                  const isCurrent = selectedDemo === acc.user;
-                  const Icon = acc.icon;
-                  return (
-                    <button
-                      key={acc.user}
-                      type="button"
-                      onClick={() => handleSelectAccount(acc)}
-                      className={`w-full text-left p-3 rounded-xl border transition-all duration-200 cursor-pointer flex items-center justify-between gap-3 ${
-                        isCurrent
-                          ? 'border-[#1F2B1D] dark:border-white/30 bg-[#243324]/8 dark:bg-white/10 shadow-sm'
-                          : 'border-[#243324]/10 dark:border-white/10 hover:border-[#243324]/25 dark:hover:border-white/20 hover:bg-[#243324]/4 dark:hover:bg-white/5'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-[#1F2B1D]/10 dark:bg-white/10 flex items-center justify-center shrink-0">
-                          <Icon className="w-4 h-4 text-[#1F2B1D] dark:text-[#F4EFE6]" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono font-medium text-[#243324] dark:text-[#F4EFE6]">
-                              {acc.user}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold ${acc.badgeBg} ${acc.badgeText}`}
-                            >
-                              {acc.role}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[#657351] dark:text-[#A3B59E] truncate">
-                            {acc.nama}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="text-[11px] font-medium text-[#4A5D44] dark:text-[#CBD7C7] shrink-0">
-                        Pilih →
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Expandable Accordion for Zawiyah Branches */}
-              {zawiyahAccounts.length > 0 && (
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setShowAllZawiyahPicker(!showAllZawiyahPicker)}
-                    className="w-full py-2 px-3 rounded-xl bg-[#243324]/5 dark:bg-white/5 hover:bg-[#243324]/8 dark:hover:bg-white/10 border border-[#243324]/10 dark:border-white/10 flex items-center justify-between text-xs font-medium text-[#4A5D44] dark:text-[#CBD7C7] transition-colors cursor-pointer"
-                  >
-                    <span className="flex items-center gap-1.5">
-                      <Users className="w-3.5 h-3.5 text-[#657351] dark:text-[#A3B59E]" />
-                      <span>Akun Ketua Zawiyah ({zawiyahAccounts.length} Cabang)</span>
-                    </span>
-                    {showAllZawiyahPicker ? (
-                      <ChevronUp className="w-4 h-4 text-[#657351] dark:text-[#A3B59E]" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-[#657351] dark:text-[#A3B59E]" />
-                    )}
-                  </button>
-
-                  {showAllZawiyahPicker && (
-                    <div className="mt-2 p-2.5 rounded-2xl bg-white/70 dark:bg-[#182317]/80 border border-[#243324]/15 dark:border-white/15 space-y-2 shadow-inner">
-                      {/* Search box for zawiyah */}
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#657351] dark:text-[#A3B59E]" />
-                        <input
-                          type="text"
-                          value={zawiyahSearch}
-                          onChange={(e) => setZawiyahSearch(e.target.value)}
-                          placeholder="Cari cabang (misal: Salopa, Bandung, ZW-002)..."
-                          className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#243324]/5 dark:bg-white/5 border border-[#243324]/10 dark:border-white/10 text-xs text-[#243324] dark:text-[#F4EFE6] placeholder-[#657351]/60 focus:outline-none focus:border-[#1F2B1D] dark:focus:border-[#68DBA9]"
-                        />
-                      </div>
-
-                      {/* Scrollable list */}
-                      <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 text-xs">
-                        {filteredZawiyahAccounts.length === 0 ? (
-                          <p className="text-center py-3 text-xs text-[#657351] dark:text-[#A3B59E]">
-                            Tidak ada cabang yang cocok dengan pencarian.
-                          </p>
-                        ) : (
-                          filteredZawiyahAccounts.map((acc) => {
-                            const isCurrent = selectedDemo === acc.user;
-                            return (
-                              <button
-                                key={acc.user}
-                                type="button"
-                                onClick={() => handleSelectAccount(acc)}
-                                className={`w-full text-left p-2 rounded-lg border transition-all flex items-center justify-between gap-2 cursor-pointer ${
-                                  isCurrent
-                                    ? 'border-emerald-600 bg-emerald-500/10 text-emerald-950 dark:text-emerald-100 font-medium'
-                                    : 'border-transparent hover:bg-[#243324]/5 dark:hover:bg-white/5 text-[#243324] dark:text-[#F4EFE6]'
-                                }`}
-                              >
-                                <div className="truncate flex-1">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-mono text-[10px] px-1 py-0.2 rounded bg-black/5 dark:bg-white/10 text-[#657351] dark:text-[#A3B59E]">
-                                      {acc.zawiyahId}
-                                    </span>
-                                    <span className="font-mono text-xs text-[#1F2B1D] dark:text-[#F4EFE6]">
-                                      @{acc.user}
-                                    </span>
-                                  </div>
-                                  <p className="text-[11px] text-[#657351] dark:text-[#A3B59E] truncate mt-0.5">
-                                    {acc.nama}
-                                  </p>
-                                </div>
-                                <span className="text-[10px] text-emerald-700 dark:text-emerald-400 shrink-0 font-medium">
-                                  Pilih →
-                                </span>
-                              </button>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
           </motion.div>
 
-          {/* Direct bypass to dashboard */}
+          {/* Footer copyright */}
           <div className="text-center space-y-2">
-            <Link
-              href="/admin"
-              className="inline-flex items-center gap-1.5 text-xs text-[#657351] dark:text-[#A3B59E] hover:text-[#1F2B1D] dark:hover:text-[#F4EFE6] transition-colors"
-            >
-              <span>Langsung masuk mode pratinjau (Guest)</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </Link>
             <p className="text-[11px] text-[#A3B59E] dark:text-[#657351]">
               © 2026 Yayasan Idrisiyyah · Hak Cipta Dilindungi
             </p>
