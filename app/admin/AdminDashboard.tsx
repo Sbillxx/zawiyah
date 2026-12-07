@@ -346,23 +346,29 @@ export default function AdminDashboard({
         ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
         : 'Nasional (Seluruh Cabang Zawiyah)';
 
-      const overviewData: Record<string, string | number>[] = [
-        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
-        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
-        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
-        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
-        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
-        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
-        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+      const coreMetrics: { Kategori: string; Indikator: string; Jumlah: number; Keterangan: string }[] = [
+        { Kategori: 'Kejamaahan', Indikator: 'Total Jamaah Terdaftar', Jumlah: stats.totalJamaah, Keterangan: scopeLabel },
+        { Kategori: 'Kejamaahan', Indikator: 'Jamaah Berstatus Aktif', Jumlah: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Kategori: 'Organisasi', Indikator: 'Total Cabang Zawiyah', Jumlah: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Laki-laki', Jumlah: stats.totalLaki, Keterangan: `${stats.pctLaki}% dari total jamaah` },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Perempuan', Jumlah: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}% dari total jamaah` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Anggota Koperasi', Jumlah: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}% partisipasi` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Penerima Manfaat Agnia Care', Jumlah: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}% dari total jamaah` },
         ...(!isZawiyahAdmin
-          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          ? [{ Kategori: 'Filantropi', Indikator: 'Total Donatur Terdaftar', Jumlah: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
           : []),
         ...((stats.topPekerjaan || []).map((p, idx) => ({
-          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
-          Nilai: p.count,
-          Keterangan: 'Distribusi Profesi Jamaah',
+          Kategori: 'Top Profesi',
+          Indikator: `Peringkat #${idx + 1} — ${p.label}`,
+          Jumlah: p.count,
+          Keterangan: 'Distribusi Pekerjaan Jamaah',
         }))),
       ];
+
+      const overviewData = coreMetrics.map((m, idx) => ({
+        No: idx + 1,
+        ...m,
+      }));
 
       const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
       const zawiyahData = targetZawiyah.map((z, idx) => ({
@@ -494,23 +500,29 @@ export default function AdminDashboard({
         ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
         : 'Nasional (Seluruh Cabang Zawiyah)';
 
-      const overviewData: Record<string, string | number>[] = [
-        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
-        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
-        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
-        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
-        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
-        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
-        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+      const coreMetrics: { Kategori: string; Indikator: string; Jumlah: number; Keterangan: string }[] = [
+        { Kategori: 'Kejamaahan', Indikator: 'Total Jamaah Terdaftar', Jumlah: stats.totalJamaah, Keterangan: scopeLabel },
+        { Kategori: 'Kejamaahan', Indikator: 'Jamaah Berstatus Aktif', Jumlah: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Kategori: 'Organisasi', Indikator: 'Total Cabang Zawiyah', Jumlah: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Laki-laki', Jumlah: stats.totalLaki, Keterangan: `${stats.pctLaki}% dari total jamaah` },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Perempuan', Jumlah: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}% dari total jamaah` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Anggota Koperasi', Jumlah: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}% partisipasi` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Penerima Manfaat Agnia Care', Jumlah: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}% dari total jamaah` },
         ...(!isZawiyahAdmin
-          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          ? [{ Kategori: 'Filantropi', Indikator: 'Total Donatur Terdaftar', Jumlah: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
           : []),
         ...((stats.topPekerjaan || []).map((p, idx) => ({
-          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
-          Nilai: p.count,
-          Keterangan: 'Distribusi Profesi Jamaah',
+          Kategori: 'Top Profesi',
+          Indikator: `Peringkat #${idx + 1} — ${p.label}`,
+          Jumlah: p.count,
+          Keterangan: 'Distribusi Pekerjaan Jamaah',
         }))),
       ];
+
+      const overviewData = coreMetrics.map((m, idx) => ({
+        No: idx + 1,
+        ...m,
+      }));
 
       const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
       const zawiyahData = targetZawiyah.map((z, idx) => ({
@@ -1187,23 +1199,29 @@ export default function AdminDashboard({
         ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
         : 'Nasional (Seluruh Cabang Zawiyah)';
 
-      const overviewData: Record<string, string | number>[] = [
-        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
-        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
-        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
-        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
-        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
-        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
-        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+      const coreMetrics: { Kategori: string; Indikator: string; Jumlah: number; Keterangan: string }[] = [
+        { Kategori: 'Kejamaahan', Indikator: 'Total Jamaah Terdaftar', Jumlah: stats.totalJamaah, Keterangan: scopeLabel },
+        { Kategori: 'Kejamaahan', Indikator: 'Jamaah Berstatus Aktif', Jumlah: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Kategori: 'Organisasi', Indikator: 'Total Cabang Zawiyah', Jumlah: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Laki-laki', Jumlah: stats.totalLaki, Keterangan: `${stats.pctLaki}% dari total jamaah` },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Perempuan', Jumlah: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}% dari total jamaah` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Anggota Koperasi', Jumlah: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}% partisipasi` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Penerima Manfaat Agnia Care', Jumlah: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}% dari total jamaah` },
         ...(!isZawiyahAdmin
-          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          ? [{ Kategori: 'Filantropi', Indikator: 'Total Donatur Terdaftar', Jumlah: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
           : []),
         ...((stats.topPekerjaan || []).map((p, idx) => ({
-          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
-          Nilai: p.count,
-          Keterangan: 'Distribusi Profesi Jamaah',
+          Kategori: 'Top Profesi',
+          Indikator: `Peringkat #${idx + 1} — ${p.label}`,
+          Jumlah: p.count,
+          Keterangan: 'Distribusi Pekerjaan Jamaah',
         }))),
       ];
+
+      const overviewData = coreMetrics.map((m, idx) => ({
+        No: idx + 1,
+        ...m,
+      }));
 
       const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
       const zawiyahData = targetZawiyah.map((z, idx) => ({
@@ -1362,23 +1380,29 @@ export default function AdminDashboard({
         ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
         : 'Nasional (Seluruh Cabang Zawiyah)';
 
-      const overviewData: Record<string, string | number>[] = [
-        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
-        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
-        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
-        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
-        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
-        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
-        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+      const coreMetrics: { Kategori: string; Indikator: string; Jumlah: number; Keterangan: string }[] = [
+        { Kategori: 'Kejamaahan', Indikator: 'Total Jamaah Terdaftar', Jumlah: stats.totalJamaah, Keterangan: scopeLabel },
+        { Kategori: 'Kejamaahan', Indikator: 'Jamaah Berstatus Aktif', Jumlah: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Kategori: 'Organisasi', Indikator: 'Total Cabang Zawiyah', Jumlah: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Laki-laki', Jumlah: stats.totalLaki, Keterangan: `${stats.pctLaki}% dari total jamaah` },
+        { Kategori: 'Demografi', Indikator: 'Jamaah Perempuan', Jumlah: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}% dari total jamaah` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Anggota Koperasi', Jumlah: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}% partisipasi` },
+        { Kategori: 'Ekonomi & Sosial', Indikator: 'Penerima Manfaat Agnia Care', Jumlah: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}% dari total jamaah` },
         ...(!isZawiyahAdmin
-          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          ? [{ Kategori: 'Filantropi', Indikator: 'Total Donatur Terdaftar', Jumlah: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
           : []),
         ...((stats.topPekerjaan || []).map((p, idx) => ({
-          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
-          Nilai: p.count,
-          Keterangan: 'Distribusi Profesi Jamaah',
+          Kategori: 'Top Profesi',
+          Indikator: `Peringkat #${idx + 1} — ${p.label}`,
+          Jumlah: p.count,
+          Keterangan: 'Distribusi Pekerjaan Jamaah',
         }))),
       ];
+
+      const overviewData = coreMetrics.map((m, idx) => ({
+        No: idx + 1,
+        ...m,
+      }));
 
       const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
       const zawiyahData = targetZawiyah.map((z, idx) => ({
