@@ -30,8 +30,11 @@ import {
   X,
   Check,
   Settings,
+  FileSpreadsheet,
+  Loader2,
 } from 'lucide-react';
 import type { Zawiyah } from '@/lib/data/ssot';
+import { exportMultiSheetExcel, type MultiSheetTab } from '@/lib/exportExcel';
 
 interface Stats {
   totalJamaah: number;
@@ -69,6 +72,7 @@ export default function AdminDashboard({
   const [stats, setStats] = useState<Stats>(initialStats);
   const [currentUser, setCurrentUser] = useState<any>(initialUser || null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   // Credentials change modal state for Ketua Zawiyah
   const [isCredsModalOpen, setIsCredsModalOpen] = useState(false);
@@ -323,6 +327,129 @@ export default function AdminDashboard({
     zawiyahList.filter((z) => z.tipe === 'Cabang').length ||
     Math.max(0, stats.totalZawiyah - pusatCount - utamaCount);
 
+  const handleExportFullExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const offlineQuery = isOfflineMode ? '?offline=true' : '';
+      const [jamaahRes, donaturRes] = await Promise.all([
+        fetch(`/api/jamaah${offlineQuery}`).then((r) => r.json()).catch(() => ({ data: [] })),
+        !isZawiyahAdmin
+          ? fetch('/api/donatur').then((r) => r.json()).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const jamaahRows: any[] = Array.isArray(jamaahRes?.data) ? jamaahRes.data : [];
+      const donaturRows: any[] = Array.isArray(donaturRes?.data) ? donaturRes.data : [];
+      const timestamp = new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+      const scopeLabel = isZawiyahAdmin && activeZawiyah
+        ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
+        : 'Nasional (Seluruh Cabang Zawiyah)';
+
+      const overviewData: Record<string, string | number>[] = [
+        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
+        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
+        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
+        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
+        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+        ...(!isZawiyahAdmin
+          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          : []),
+        ...((stats.topPekerjaan || []).map((p, idx) => ({
+          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
+          Nilai: p.count,
+          Keterangan: 'Distribusi Profesi Jamaah',
+        }))),
+      ];
+
+      const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
+      const zawiyahData = targetZawiyah.map((z, idx) => ({
+        No: idx + 1,
+        'Kode Zawiyah': z.id,
+        'Nama Cabang': z.nama,
+        'Kota / Kabupaten': z.kota,
+        Tipe: z.tipe,
+        'Jumlah Jamaah': z.jamaah,
+        'Ketua Zawiyah': z.ketua_zawiyah || z.pengurus || '-',
+        'No. WA Ketua': z.no_telp_ketua || '-',
+      }));
+
+      const jamaahData = jamaahRows.map((j, idx) => ({
+        No: idx + 1,
+        'ID Jamaah': j.id,
+        'Nama Lengkap': j.nama,
+        Zawiyah: j.zawiyah,
+        'Jenis Kelamin': j.jenisKelamin,
+        'Tempat Lahir': j.tempatLahir || '-',
+        'Tanggal Lahir': j.tanggalLahir || '-',
+        Pekerjaan: j.pekerjaan || '-',
+        Koperasi: j.koperasi || '-',
+        'Agnia Care': j.agniaCare || '-',
+        'No. Telepon': j.telepon || '-',
+        Email: j.email || '-',
+        'No. KTP': j.ktp || '-',
+        'No. KK': j.kk || '-',
+        Alamat: j.alamat || '-',
+        Status: j.status,
+      }));
+
+      const sheets: MultiSheetTab[] = [
+        {
+          sheetName: 'Ringkasan Overview',
+          title: 'LAPORAN RINGKASAN OVERVIEW KEJAMAAHAN — SAJADA TAREKAT IDRISIYYAH',
+          subtitle: `Cakupan: ${scopeLabel} | Diekspor: ${timestamp}`,
+          data: overviewData,
+        },
+        {
+          sheetName: 'Cabang Zawiyah',
+          title: 'DATA MASTER CABANG ZAWIYAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Cabang: ${zawiyahData.length} | Diekspor: ${timestamp}`,
+          data: zawiyahData,
+        },
+        {
+          sheetName: 'Data Jamaah',
+          title: 'DATA MASTER JAMAAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Jamaah: ${jamaahData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: jamaahData,
+        },
+      ];
+
+      if (!isZawiyahAdmin) {
+        const donaturData = donaturRows.map((d, idx) => ({
+          No: idx + 1,
+          'ID Donatur': d.id,
+          'Nama Donatur': d.nama,
+          Kategori: d.kategori_donatur || '-',
+          'Jenis Kelamin': d.jenis_kelamin || '-',
+          Pekerjaan: d.pekerjaan || '-',
+          'No. Telepon': d.telepon || '-',
+          'Zawiyah / Lokasi': d.zawiyah_nama || d.alamat || '-',
+          'ID Jamaah Terhubung': d.jamaah_id || '-',
+          Status: d.status || 'Aktif',
+        }));
+
+        sheets.push({
+          sheetName: 'Data Donatur',
+          title: 'DATA MASTER DONATUR — TAREKAT IDRISIYYAH',
+          subtitle: `Total Donatur: ${donaturData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: donaturData,
+        });
+      }
+
+      const fileName = isZawiyahAdmin && activeZawiyah
+        ? `Laporan_Lengkap_${activeZawiyah.nama.replace(/\s+/g, '_')}`
+        : 'Laporan_Lengkap_SAJADA';
+
+      exportMultiSheetExcel({ sheets, fileName });
+    } catch (err) {
+      console.error('Failed to export full Excel:', err);
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#FBF9F5] dark:bg-[#131D12] font-sans">
       {/* Top Bar - Clean, uncrowded, responsive */}
@@ -348,7 +475,130 @@ export default function AdminDashboard({
             <nav className="hidden md:flex items-center gap-1 min-w-0 overflow-x-auto no-scrollbar py-1">
               {navItems.map((item) => {
                 const isItemActive = item.id === 'overview';
-                return (
+                const handleExportFullExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const offlineQuery = isOfflineMode ? '?offline=true' : '';
+      const [jamaahRes, donaturRes] = await Promise.all([
+        fetch(`/api/jamaah${offlineQuery}`).then((r) => r.json()).catch(() => ({ data: [] })),
+        !isZawiyahAdmin
+          ? fetch('/api/donatur').then((r) => r.json()).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const jamaahRows: any[] = Array.isArray(jamaahRes?.data) ? jamaahRes.data : [];
+      const donaturRows: any[] = Array.isArray(donaturRes?.data) ? donaturRes.data : [];
+      const timestamp = new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+      const scopeLabel = isZawiyahAdmin && activeZawiyah
+        ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
+        : 'Nasional (Seluruh Cabang Zawiyah)';
+
+      const overviewData: Record<string, string | number>[] = [
+        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
+        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
+        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
+        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
+        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+        ...(!isZawiyahAdmin
+          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          : []),
+        ...((stats.topPekerjaan || []).map((p, idx) => ({
+          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
+          Nilai: p.count,
+          Keterangan: 'Distribusi Profesi Jamaah',
+        }))),
+      ];
+
+      const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
+      const zawiyahData = targetZawiyah.map((z, idx) => ({
+        No: idx + 1,
+        'Kode Zawiyah': z.id,
+        'Nama Cabang': z.nama,
+        'Kota / Kabupaten': z.kota,
+        Tipe: z.tipe,
+        'Jumlah Jamaah': z.jamaah,
+        'Ketua Zawiyah': z.ketua_zawiyah || z.pengurus || '-',
+        'No. WA Ketua': z.no_telp_ketua || '-',
+      }));
+
+      const jamaahData = jamaahRows.map((j, idx) => ({
+        No: idx + 1,
+        'ID Jamaah': j.id,
+        'Nama Lengkap': j.nama,
+        Zawiyah: j.zawiyah,
+        'Jenis Kelamin': j.jenisKelamin,
+        'Tempat Lahir': j.tempatLahir || '-',
+        'Tanggal Lahir': j.tanggalLahir || '-',
+        Pekerjaan: j.pekerjaan || '-',
+        Koperasi: j.koperasi || '-',
+        'Agnia Care': j.agniaCare || '-',
+        'No. Telepon': j.telepon || '-',
+        Email: j.email || '-',
+        'No. KTP': j.ktp || '-',
+        'No. KK': j.kk || '-',
+        Alamat: j.alamat || '-',
+        Status: j.status,
+      }));
+
+      const sheets: MultiSheetTab[] = [
+        {
+          sheetName: 'Ringkasan Overview',
+          title: 'LAPORAN RINGKASAN OVERVIEW KEJAMAAHAN — SAJADA TAREKAT IDRISIYYAH',
+          subtitle: `Cakupan: ${scopeLabel} | Diekspor: ${timestamp}`,
+          data: overviewData,
+        },
+        {
+          sheetName: 'Cabang Zawiyah',
+          title: 'DATA MASTER CABANG ZAWIYAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Cabang: ${zawiyahData.length} | Diekspor: ${timestamp}`,
+          data: zawiyahData,
+        },
+        {
+          sheetName: 'Data Jamaah',
+          title: 'DATA MASTER JAMAAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Jamaah: ${jamaahData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: jamaahData,
+        },
+      ];
+
+      if (!isZawiyahAdmin) {
+        const donaturData = donaturRows.map((d, idx) => ({
+          No: idx + 1,
+          'ID Donatur': d.id,
+          'Nama Donatur': d.nama,
+          Kategori: d.kategori_donatur || '-',
+          'Jenis Kelamin': d.jenis_kelamin || '-',
+          Pekerjaan: d.pekerjaan || '-',
+          'No. Telepon': d.telepon || '-',
+          'Zawiyah / Lokasi': d.zawiyah_nama || d.alamat || '-',
+          'ID Jamaah Terhubung': d.jamaah_id || '-',
+          Status: d.status || 'Aktif',
+        }));
+
+        sheets.push({
+          sheetName: 'Data Donatur',
+          title: 'DATA MASTER DONATUR — TAREKAT IDRISIYYAH',
+          subtitle: `Total Donatur: ${donaturData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: donaturData,
+        });
+      }
+
+      const fileName = isZawiyahAdmin && activeZawiyah
+        ? `Laporan_Lengkap_${activeZawiyah.nama.replace(/\s+/g, '_')}`
+        : 'Laporan_Lengkap_SAJADA';
+
+      exportMultiSheetExcel({ sheets, fileName });
+    } catch (err) {
+      console.error('Failed to export full Excel:', err);
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
+  return (
                   <Link
                     key={item.id}
                     href={item.href}
@@ -486,8 +736,21 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              {/* Primary Action Button for Ketua Zawiyah */}
-              <div className="flex items-center gap-2.5 shrink-0 pt-2 lg:pt-0">
+              {/* Primary Action Buttons for Ketua Zawiyah */}
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0 pt-2 lg:pt-0">
+                <button
+                  type="button"
+                  onClick={handleExportFullExcel}
+                  disabled={isExportingExcel}
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs sm:text-sm font-semibold shadow-md active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {isExportingExcel ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <FileSpreadsheet className="w-4 h-4 text-[#85E7B7]" />
+                  )}
+                  <span>{isExportingExcel ? 'Menyiapkan Excel...' : 'Ekspor Excel'}</span>
+                </button>
                 <Link
                   href="/admin/jamaah"
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#85E7B7] hover:bg-[#9BF0C6] text-[#131D12] text-xs sm:text-sm font-semibold shadow-lg hover:shadow-xl active:scale-95 transition-all cursor-pointer group"
@@ -500,8 +763,8 @@ export default function AdminDashboard({
             </div>
           </div>
         ) : (
-          /* Standard Super Admin Page Title */
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+          /* Standard Super Admin / Eksekutif Page Title */
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
             <div>
               <h1 className="font-display text-2xl sm:text-4xl text-[#1F2B1D] dark:text-[#F4EFE6] font-light leading-tight">
                 Overview Kejamaahan
@@ -510,6 +773,20 @@ export default function AdminDashboard({
                 Ringkasan data terpusat dari {stats.totalJamaah.toLocaleString('id-ID')} jamaah di {stats.totalZawiyah} cabang zawiyah.
               </p>
             </div>
+
+            <button
+              type="button"
+              onClick={handleExportFullExcel}
+              disabled={isExportingExcel}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 dark:bg-[#85E7B7] dark:hover:bg-[#9BF0C6] text-white dark:text-[#131D12] text-xs font-semibold shadow-md hover:shadow-lg active:scale-[0.98] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shrink-0 w-full sm:w-auto"
+            >
+              {isExportingExcel ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="w-4 h-4" />
+              )}
+              <span>{isExportingExcel ? 'Menyiapkan Laporan Excel...' : 'Ekspor Laporan Lengkap (.xlsx)'}</span>
+            </button>
           </div>
         )}
 
@@ -891,7 +1168,130 @@ export default function AdminDashboard({
                   {stats.topZawiyah.map((z: any, i: number) => {
                     const maxVal = stats.topZawiyah[0]?.jamaah || 1;
                     const pct = Math.round((z.jamaah / maxVal) * 100);
-                    return (
+                    const handleExportFullExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const offlineQuery = isOfflineMode ? '?offline=true' : '';
+      const [jamaahRes, donaturRes] = await Promise.all([
+        fetch(`/api/jamaah${offlineQuery}`).then((r) => r.json()).catch(() => ({ data: [] })),
+        !isZawiyahAdmin
+          ? fetch('/api/donatur').then((r) => r.json()).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const jamaahRows: any[] = Array.isArray(jamaahRes?.data) ? jamaahRes.data : [];
+      const donaturRows: any[] = Array.isArray(donaturRes?.data) ? donaturRes.data : [];
+      const timestamp = new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+      const scopeLabel = isZawiyahAdmin && activeZawiyah
+        ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
+        : 'Nasional (Seluruh Cabang Zawiyah)';
+
+      const overviewData: Record<string, string | number>[] = [
+        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
+        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
+        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
+        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
+        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+        ...(!isZawiyahAdmin
+          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          : []),
+        ...((stats.topPekerjaan || []).map((p, idx) => ({
+          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
+          Nilai: p.count,
+          Keterangan: 'Distribusi Profesi Jamaah',
+        }))),
+      ];
+
+      const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
+      const zawiyahData = targetZawiyah.map((z, idx) => ({
+        No: idx + 1,
+        'Kode Zawiyah': z.id,
+        'Nama Cabang': z.nama,
+        'Kota / Kabupaten': z.kota,
+        Tipe: z.tipe,
+        'Jumlah Jamaah': z.jamaah,
+        'Ketua Zawiyah': z.ketua_zawiyah || z.pengurus || '-',
+        'No. WA Ketua': z.no_telp_ketua || '-',
+      }));
+
+      const jamaahData = jamaahRows.map((j, idx) => ({
+        No: idx + 1,
+        'ID Jamaah': j.id,
+        'Nama Lengkap': j.nama,
+        Zawiyah: j.zawiyah,
+        'Jenis Kelamin': j.jenisKelamin,
+        'Tempat Lahir': j.tempatLahir || '-',
+        'Tanggal Lahir': j.tanggalLahir || '-',
+        Pekerjaan: j.pekerjaan || '-',
+        Koperasi: j.koperasi || '-',
+        'Agnia Care': j.agniaCare || '-',
+        'No. Telepon': j.telepon || '-',
+        Email: j.email || '-',
+        'No. KTP': j.ktp || '-',
+        'No. KK': j.kk || '-',
+        Alamat: j.alamat || '-',
+        Status: j.status,
+      }));
+
+      const sheets: MultiSheetTab[] = [
+        {
+          sheetName: 'Ringkasan Overview',
+          title: 'LAPORAN RINGKASAN OVERVIEW KEJAMAAHAN — SAJADA TAREKAT IDRISIYYAH',
+          subtitle: `Cakupan: ${scopeLabel} | Diekspor: ${timestamp}`,
+          data: overviewData,
+        },
+        {
+          sheetName: 'Cabang Zawiyah',
+          title: 'DATA MASTER CABANG ZAWIYAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Cabang: ${zawiyahData.length} | Diekspor: ${timestamp}`,
+          data: zawiyahData,
+        },
+        {
+          sheetName: 'Data Jamaah',
+          title: 'DATA MASTER JAMAAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Jamaah: ${jamaahData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: jamaahData,
+        },
+      ];
+
+      if (!isZawiyahAdmin) {
+        const donaturData = donaturRows.map((d, idx) => ({
+          No: idx + 1,
+          'ID Donatur': d.id,
+          'Nama Donatur': d.nama,
+          Kategori: d.kategori_donatur || '-',
+          'Jenis Kelamin': d.jenis_kelamin || '-',
+          Pekerjaan: d.pekerjaan || '-',
+          'No. Telepon': d.telepon || '-',
+          'Zawiyah / Lokasi': d.zawiyah_nama || d.alamat || '-',
+          'ID Jamaah Terhubung': d.jamaah_id || '-',
+          Status: d.status || 'Aktif',
+        }));
+
+        sheets.push({
+          sheetName: 'Data Donatur',
+          title: 'DATA MASTER DONATUR — TAREKAT IDRISIYYAH',
+          subtitle: `Total Donatur: ${donaturData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: donaturData,
+        });
+      }
+
+      const fileName = isZawiyahAdmin && activeZawiyah
+        ? `Laporan_Lengkap_${activeZawiyah.nama.replace(/\s+/g, '_')}`
+        : 'Laporan_Lengkap_SAJADA';
+
+      exportMultiSheetExcel({ sheets, fileName });
+    } catch (err) {
+      console.error('Failed to export full Excel:', err);
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
+  return (
                       <div key={z.id}>
                         <div className="flex items-center justify-between mb-1.5">
                           <div className="flex items-center gap-2.5">
@@ -943,7 +1343,130 @@ export default function AdminDashboard({
                 stats.topPekerjaan.map((p: any, i: number) => {
                   const pct = Math.round((p.count / (stats.totalJamaah || 1)) * 100);
                   const colors = ['bg-[#1F2B1D]', 'bg-[#3B4D36]', 'bg-[#4A5D44]', 'bg-[#657351]', 'bg-[#8A9E80]', 'bg-[#A3B59E]'];
-                  return (
+                  const handleExportFullExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
+    try {
+      const offlineQuery = isOfflineMode ? '?offline=true' : '';
+      const [jamaahRes, donaturRes] = await Promise.all([
+        fetch(`/api/jamaah${offlineQuery}`).then((r) => r.json()).catch(() => ({ data: [] })),
+        !isZawiyahAdmin
+          ? fetch('/api/donatur').then((r) => r.json()).catch(() => ({ data: [] }))
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const jamaahRows: any[] = Array.isArray(jamaahRes?.data) ? jamaahRes.data : [];
+      const donaturRows: any[] = Array.isArray(donaturRes?.data) ? donaturRes.data : [];
+      const timestamp = new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
+      const scopeLabel = isZawiyahAdmin && activeZawiyah
+        ? `Cabang ${activeZawiyah.nama} (${activeZawiyah.id})`
+        : 'Nasional (Seluruh Cabang Zawiyah)';
+
+      const overviewData: Record<string, string | number>[] = [
+        { Indikator: 'Total Jamaah Terdaftar', Nilai: stats.totalJamaah, Keterangan: scopeLabel },
+        { Indikator: 'Jamaah Berstatus Aktif', Nilai: stats.totalAktif, Keterangan: `${stats.totalJamaah ? Math.round((stats.totalAktif / stats.totalJamaah) * 100) : 0}% dari total` },
+        { Indikator: 'Total Cabang Zawiyah', Nilai: isZawiyahAdmin ? 1 : stats.totalZawiyah, Keterangan: 'Terdata aktif di sistem' },
+        { Indikator: 'Jamaah Laki-laki', Nilai: stats.totalLaki, Keterangan: `${stats.pctLaki}%` },
+        { Indikator: 'Jamaah Perempuan', Nilai: stats.totalPerempuan, Keterangan: `${stats.pctPerempuan}%` },
+        { Indikator: 'Anggota Koperasi', Nilai: stats.totalKoperasi, Keterangan: `${stats.pctKoperasi}%` },
+        { Indikator: 'Penerima Manfaat Agnia Care', Nilai: stats.totalAgniaCare, Keterangan: `${stats.pctAgniaCare}%` },
+        ...(!isZawiyahAdmin
+          ? [{ Indikator: 'Total Donatur Terdaftar', Nilai: donaturRows.length || stats.totalDonatur || 0, Keterangan: 'Kanwil & Cabang' }]
+          : []),
+        ...((stats.topPekerjaan || []).map((p, idx) => ({
+          Indikator: `Top Pekerjaan #${idx + 1}: ${p.label}`,
+          Nilai: p.count,
+          Keterangan: 'Distribusi Profesi Jamaah',
+        }))),
+      ];
+
+      const targetZawiyah = isZawiyahAdmin && activeZawiyah ? [activeZawiyah] : zawiyahList;
+      const zawiyahData = targetZawiyah.map((z, idx) => ({
+        No: idx + 1,
+        'Kode Zawiyah': z.id,
+        'Nama Cabang': z.nama,
+        'Kota / Kabupaten': z.kota,
+        Tipe: z.tipe,
+        'Jumlah Jamaah': z.jamaah,
+        'Ketua Zawiyah': z.ketua_zawiyah || z.pengurus || '-',
+        'No. WA Ketua': z.no_telp_ketua || '-',
+      }));
+
+      const jamaahData = jamaahRows.map((j, idx) => ({
+        No: idx + 1,
+        'ID Jamaah': j.id,
+        'Nama Lengkap': j.nama,
+        Zawiyah: j.zawiyah,
+        'Jenis Kelamin': j.jenisKelamin,
+        'Tempat Lahir': j.tempatLahir || '-',
+        'Tanggal Lahir': j.tanggalLahir || '-',
+        Pekerjaan: j.pekerjaan || '-',
+        Koperasi: j.koperasi || '-',
+        'Agnia Care': j.agniaCare || '-',
+        'No. Telepon': j.telepon || '-',
+        Email: j.email || '-',
+        'No. KTP': j.ktp || '-',
+        'No. KK': j.kk || '-',
+        Alamat: j.alamat || '-',
+        Status: j.status,
+      }));
+
+      const sheets: MultiSheetTab[] = [
+        {
+          sheetName: 'Ringkasan Overview',
+          title: 'LAPORAN RINGKASAN OVERVIEW KEJAMAAHAN — SAJADA TAREKAT IDRISIYYAH',
+          subtitle: `Cakupan: ${scopeLabel} | Diekspor: ${timestamp}`,
+          data: overviewData,
+        },
+        {
+          sheetName: 'Cabang Zawiyah',
+          title: 'DATA MASTER CABANG ZAWIYAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Cabang: ${zawiyahData.length} | Diekspor: ${timestamp}`,
+          data: zawiyahData,
+        },
+        {
+          sheetName: 'Data Jamaah',
+          title: 'DATA MASTER JAMAAH — TAREKAT IDRISIYYAH',
+          subtitle: `Total Jamaah: ${jamaahData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: jamaahData,
+        },
+      ];
+
+      if (!isZawiyahAdmin) {
+        const donaturData = donaturRows.map((d, idx) => ({
+          No: idx + 1,
+          'ID Donatur': d.id,
+          'Nama Donatur': d.nama,
+          Kategori: d.kategori_donatur || '-',
+          'Jenis Kelamin': d.jenis_kelamin || '-',
+          Pekerjaan: d.pekerjaan || '-',
+          'No. Telepon': d.telepon || '-',
+          'Zawiyah / Lokasi': d.zawiyah_nama || d.alamat || '-',
+          'ID Jamaah Terhubung': d.jamaah_id || '-',
+          Status: d.status || 'Aktif',
+        }));
+
+        sheets.push({
+          sheetName: 'Data Donatur',
+          title: 'DATA MASTER DONATUR — TAREKAT IDRISIYYAH',
+          subtitle: `Total Donatur: ${donaturData.length.toLocaleString('id-ID')} | Diekspor: ${timestamp}`,
+          data: donaturData,
+        });
+      }
+
+      const fileName = isZawiyahAdmin && activeZawiyah
+        ? `Laporan_Lengkap_${activeZawiyah.nama.replace(/\s+/g, '_')}`
+        : 'Laporan_Lengkap_SAJADA';
+
+      exportMultiSheetExcel({ sheets, fileName });
+    } catch (err) {
+      console.error('Failed to export full Excel:', err);
+    } finally {
+      setIsExportingExcel(false);
+    }
+  };
+
+  return (
                     <div key={p.label} className="flex items-center gap-3">
                       <div className={`w-2.5 h-2.5 rounded-full ${colors[i % colors.length]} flex-shrink-0`} />
                       <div className="flex-1 min-w-0">
