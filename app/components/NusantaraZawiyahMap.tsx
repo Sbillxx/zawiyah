@@ -34,6 +34,20 @@ interface NusantaraZawiyahMapProps {
   onSelectZawiyah?: (node: ZawiyahMapNode | null) => void;
 }
 
+interface ViewBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const BASE_VB: ViewBox = {
+  x: 0,
+  y: 29,
+  w: MAP_DIMENSIONS.width,
+  h: MAP_DIMENSIONS.height,
+};
+
 const MIN_ZOOM = 0.9;
 const MAX_ZOOM = 12.0;
 
@@ -94,55 +108,113 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     }
   }, [nodes]);
 
-  // Zoom & Pan React state (committed on gesture end / button click / flyTo)
-  const [zoom, setZoom] = useState<number>(1);
-  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  // Committed crisp SVG viewBox (vector-sharp at EVERY zoom level, never stretched bitmap!)
+  const [viewBox, setViewBox] = useState<ViewBox>(BASE_VB);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
-  // Live mutable refs for 60/120 FPS direct-DOM pan & pinch-zoom without React re-renders
-  const panRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const zoomRef = useRef<number>(1);
+  // Active gesture delta transform (GPU translate3d + scale ONLY during active drag/pinch/wheel)
+  const viewBoxRef = useRef<ViewBox>(BASE_VB);
+  const deltaRef = useRef<{ dx: number; dy: number; scale: number }>({ dx: 0, dy: 0, scale: 1 });
   const isDraggingRef = useRef<boolean>(false);
   const dragStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const panStartRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const didMoveRef = useRef<boolean>(false);
   const rafIdRef = useRef<number | null>(null);
   const hoverRafRef = useRef<number | null>(null);
   const wheelSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Two-finger pinch zoom refs (distance + midpoint)
+  // Two-finger pinch zoom refs
   const pinchRef = useRef<{
     active: boolean;
     startDist: number;
-    startZoom: number;
-    startPanX: number;
-    startPanY: number;
     startMidX: number;
     startMidY: number;
   }>({
     active: false,
     startDist: 0,
-    startZoom: 1,
-    startPanX: 0,
-    startPanY: 0,
     startMidX: 0,
     startMidY: 0,
   });
 
-  // Apply GPU transform directly to DOM without React re-render
-  const applyTransformImmediate = useCallback((x: number, y: number, z: number, animate = false) => {
+  useEffect(() => {
+    viewBoxRef.current = viewBox;
+  }, [viewBox]);
+
+  const zoom = useMemo(() => clampZoom(BASE_VB.w / viewBox.w), [viewBox.w]);
+  const isAtDefaultView = useMemo(
+    () =>
+      Math.abs(viewBox.x - BASE_VB.x) < 1 &&
+      Math.abs(viewBox.y - BASE_VB.y) < 1 &&
+      Math.abs(viewBox.w - BASE_VB.w) < 2,
+    [viewBox]
+  );
+
+  // Apply GPU delta transform directly on canvasRef during active gesture
+  const applyDeltaImmediate = useCallback((dx: number, dy: number, scale: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    canvas.style.transition = animate ? 'transform 0.42s cubic-bezier(0.16, 1, 0.3, 1)' : 'none';
-    canvas.style.transform = `translate3d(${x}px, ${y}px, 0px) scale(${z})`;
+    if (dx === 0 && dy === 0 && scale === 1) {
+      canvas.style.transform = 'none';
+      return;
+    }
+    canvas.style.transform = `translate3d(${dx}px, ${dy}px, 0px) scale(${scale})`;
   }, []);
 
-  // Sync ref values when React state changes programmatically
-  useEffect(() => {
-    panRef.current = pan;
-    zoomRef.current = zoom;
-    applyTransformImmediate(pan.x, pan.y, zoom, !isDraggingRef.current);
-  }, [pan, zoom, applyTransformImmediate]);
+  /**
+   * Convert the temporary CSS delta transform (dx, dy, scale) into an exact SVG viewBox
+   * using getScreenCTM().inverse(), then clear CSS transform so the SVG re-renders
+   * as 100% razor-sharp native vectors with zero pixelation or blur.
+   */
+  const commitDeltaToViewBox = useCallback(() => {
+    const { dx, dy, scale } = deltaRef.current;
+    if (dx === 0 && dy === 0 && scale === 1) return;
+
+    const svg = svgRef.current;
+    const el = containerRef.current;
+    if (!svg || !el) {
+      deltaRef.current = { dx: 0, dy: 0, scale: 1 };
+      applyDeltaImmediate(0, 0, 1);
+      return;
+    }
+
+    // Ensure current delta transform is flushed on canvas before reading CTM
+    applyDeltaImmediate(dx, dy, scale);
+
+    const ctm = svg.getScreenCTM();
+    const rect = el.getBoundingClientRect();
+    if (!ctm) {
+      deltaRef.current = { dx: 0, dy: 0, scale: 1 };
+      applyDeltaImmediate(0, 0, 1);
+      return;
+    }
+
+    const inv = ctm.inverse();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const svgCenterX = cx * inv.a + cy * inv.c + inv.e;
+    const svgCenterY = cx * inv.b + cy * inv.d + inv.f;
+
+    const curVb = viewBoxRef.current;
+    const nextZoom = clampZoom((BASE_VB.w / curVb.w) * scale);
+
+    let nextVb: ViewBox;
+    if (nextZoom <= 1.03 && Math.abs(svgCenterX - (BASE_VB.x + BASE_VB.w / 2)) < 40) {
+      nextVb = BASE_VB;
+    } else {
+      const nextW = BASE_VB.w / nextZoom;
+      const nextH = BASE_VB.h / nextZoom;
+      nextVb = {
+        x: parseFloat((svgCenterX - nextW / 2).toFixed(3)),
+        y: parseFloat((svgCenterY - nextH / 2).toFixed(3)),
+        w: parseFloat(nextW.toFixed(3)),
+        h: parseFloat(nextH.toFixed(3)),
+      };
+    }
+
+    deltaRef.current = { dx: 0, dy: 0, scale: 1 };
+    applyDeltaImmediate(0, 0, 1);
+    viewBoxRef.current = nextVb;
+    setViewBox(nextVb);
+  }, [applyDeltaImmediate]);
 
   // Selection & Hover state
   const [hoveredNode, setHoveredNode] = useState<ZawiyahMapNode | null>(null);
@@ -184,40 +256,23 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     return result;
   }, [activeNodes, typeFilter, searchQuery]);
 
-  // Smooth flyTo camera animation
-  const flyTo = useCallback(
-    (targetX: number, targetY: number, targetZoom: number) => {
-      const el = containerRef.current;
-      if (!el) return;
+  // Crisp vector flyTo camera (updates viewBox directly so center is 100% exact & never blurry)
+  const flyTo = useCallback((targetX: number, targetY: number, targetZoom: number) => {
+    deltaRef.current = { dx: 0, dy: 0, scale: 1 };
+    applyDeltaImmediate(0, 0, 1);
 
-      const rect = el.getBoundingClientRect();
-      const w = rect.width || 800;
-      const h = rect.height || 500;
-
-      const scaleX = w / MAP_DIMENSIONS.width;
-      const scaleY = (h * 0.96) / MAP_DIMENSIONS.height;
-      const baseScale = Math.min(scaleX, scaleY);
-
-      const clampedZ = clampZoom(targetZoom);
-      // Note: SVG viewBox starts at y = 29 (viewBox: '0 29 793 288'), center of SVG is (396.5, 173)
-      const svgCenterX = MAP_DIMENSIONS.width / 2;
-      const svgCenterY = 29 + MAP_DIMENSIONS.height / 2;
-
-      const targetPanX = (svgCenterX - targetX) * baseScale * clampedZ;
-      const targetPanY = (svgCenterY - targetY) * baseScale * clampedZ;
-
-      const nextPan = {
-        x: parseFloat(targetPanX.toFixed(2)),
-        y: parseFloat(targetPanY.toFixed(2)),
-      };
-
-      zoomRef.current = clampedZ;
-      panRef.current = nextPan;
-      setZoom(clampedZ);
-      setPan(nextPan);
-    },
-    []
-  );
+    const clampedZ = clampZoom(targetZoom);
+    const nextW = BASE_VB.w / clampedZ;
+    const nextH = BASE_VB.h / clampedZ;
+    const nextVb: ViewBox = {
+      x: parseFloat((targetX - nextW / 2).toFixed(3)),
+      y: parseFloat((targetY - nextH / 2).toFixed(3)),
+      w: parseFloat(nextW.toFixed(3)),
+      h: parseFloat(nextH.toFixed(3)),
+    };
+    viewBoxRef.current = nextVb;
+    setViewBox(nextVb);
+  }, [applyDeltaImmediate]);
 
   // Respond to external focusedNode (e.g. clicking "Peta" from list view)
   useEffect(() => {
@@ -248,61 +303,49 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
 
   // Reset to full archipelago overview
   const handleResetZoom = useCallback(() => {
-    zoomRef.current = 1;
-    panRef.current = { x: 0, y: 0 };
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+    deltaRef.current = { dx: 0, dy: 0, scale: 1 };
+    applyDeltaImmediate(0, 0, 1);
+    viewBoxRef.current = BASE_VB;
+    setViewBox(BASE_VB);
     setSelectedNode(null);
     setHoveredNode(null);
     setSearchQuery('');
     setTypeFilter('ALL');
     if (onSelectZawiyah) onSelectZawiyah(null);
-  }, [onSelectZawiyah]);
+  }, [applyDeltaImmediate, onSelectZawiyah]);
 
-  // Zoom controls with adaptive steps
+  // Zoom controls anchored cleanly at current view center
   const handleZoomIn = () => {
-    const prev = zoomRef.current;
-    const step = prev >= 5 ? 1.5 : prev >= 2.5 ? 1.0 : 0.6;
-    const next = clampZoom(prev + step);
-    // Scale pan proportionally so viewport center stays anchored
-    const ratio = next / prev;
-    const nextPan = {
-      x: parseFloat((panRef.current.x * ratio).toFixed(2)),
-      y: parseFloat((panRef.current.y * ratio).toFixed(2)),
-    };
-    zoomRef.current = next;
-    panRef.current = nextPan;
-    setZoom(next);
-    setPan(nextPan);
+    const curVb = viewBoxRef.current;
+    const prevZ = BASE_VB.w / curVb.w;
+    const step = prevZ >= 5 ? 1.5 : prevZ >= 2.5 ? 1.0 : 0.7;
+    const nextZ = clampZoom(prevZ + step);
+    const cx = curVb.x + curVb.w / 2;
+    const cy = curVb.y + curVb.h / 2;
+    flyTo(cx, cy, nextZ);
   };
 
   const handleZoomOut = () => {
-    const prev = zoomRef.current;
-    const step = prev > 5 ? 1.5 : prev > 2.5 ? 1.0 : 0.6;
-    const next = clampZoom(prev - step);
-    if (next <= 1.05) {
-      zoomRef.current = next;
-      panRef.current = { x: 0, y: 0 };
-      setZoom(next);
-      setPan({ x: 0, y: 0 });
+    const curVb = viewBoxRef.current;
+    const prevZ = BASE_VB.w / curVb.w;
+    const step = prevZ > 5 ? 1.5 : prevZ > 2.5 ? 1.0 : 0.7;
+    const nextZ = clampZoom(prevZ - step);
+    if (nextZ <= 1.05) {
+      deltaRef.current = { dx: 0, dy: 0, scale: 1 };
+      applyDeltaImmediate(0, 0, 1);
+      viewBoxRef.current = BASE_VB;
+      setViewBox(BASE_VB);
       return;
     }
-    const ratio = next / prev;
-    const nextPan = {
-      x: parseFloat((panRef.current.x * ratio).toFixed(2)),
-      y: parseFloat((panRef.current.y * ratio).toFixed(2)),
-    };
-    zoomRef.current = next;
-    panRef.current = nextPan;
-    setZoom(next);
-    setPan(nextPan);
+    const cx = curVb.x + curVb.w / 2;
+    const cy = curVb.y + curVb.h / 2;
+    flyTo(cx, cy, nextZ);
   };
 
   /**
    * Exact Voronoi / nearest-node hit-test using SVG getScreenCTM().inverse().
    * Guarantees hovering or tapping a node always selects the node visually closest
-   * to the pointer/finger — eliminating overlapping invisible circle mismatches
-   * (e.g. Singaparna vs Parigi Pangandaran).
+   * to the pointer/finger.
    */
   const findNearestNode = useCallback(
     (clientX: number, clientY: number, isTouch: boolean): ZawiyahMapNode | null => {
@@ -316,9 +359,8 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
       const svgX = clientX * inv.a + clientY * inv.c + inv.e;
       const svgY = clientX * inv.b + clientY * inv.d + inv.f;
 
-      // Screen pixels per SVG unit = hypot(ctm.a, ctm.b)
       const pxPerSvgUnit = Math.hypot(ctm.a, ctm.b) || 1;
-      const maxHitPx = isTouch ? 26 : 16;
+      const maxHitPx = isTouch ? 24 : 15;
       const maxDistSvg = maxHitPx / pxPerSvgUnit;
       const maxDistSq = maxDistSvg * maxDistSvg;
 
@@ -355,7 +397,7 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     [selectedNode, onSelectZawiyah]
   );
 
-  // Native wheel zoom listener (passive: false) with cursor-centered zoom & GPU transform
+  // Native wheel zoom listener (passive: false) -> GPU delta during wheel, crisp viewBox commit on settle
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -368,31 +410,25 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
       const offsetX = e.clientX - centerX;
       const offsetY = e.clientY - centerY;
 
-      const prevZ = zoomRef.current;
-      const zoomFactor = e.deltaY < 0 ? 1.18 : 0.85;
-      const nextZ = clampZoom(prevZ * zoomFactor);
+      const baseZ = BASE_VB.w / viewBoxRef.current.w;
+      const factor = e.deltaY < 0 ? 1.18 : 0.85;
+      const prevScale = deltaRef.current.scale;
+      const targetZ = clampZoom(baseZ * prevScale * factor);
+      const nextScale = targetZ / baseZ;
+      const ratio = nextScale / prevScale;
 
-      let nextPan = panRef.current;
-      if (nextZ <= 1.05) {
-        nextPan = { x: 0, y: 0 };
-      } else {
-        const ratio = nextZ / prevZ;
-        nextPan = {
-          x: parseFloat((offsetX - (offsetX - panRef.current.x) * ratio).toFixed(2)),
-          y: parseFloat((offsetY - (offsetY - panRef.current.y) * ratio).toFixed(2)),
-        };
-      }
-
-      zoomRef.current = nextZ;
-      panRef.current = nextPan;
-      applyTransformImmediate(nextPan.x, nextPan.y, nextZ, false);
+      deltaRef.current = {
+        dx: offsetX - (offsetX - deltaRef.current.dx) * ratio,
+        dy: offsetY - (offsetY - deltaRef.current.dy) * ratio,
+        scale: nextScale,
+      };
+      applyDeltaImmediate(deltaRef.current.dx, deltaRef.current.dy, deltaRef.current.scale);
 
       if (wheelSyncTimerRef.current) {
         clearTimeout(wheelSyncTimerRef.current);
       }
       wheelSyncTimerRef.current = setTimeout(() => {
-        setZoom(zoomRef.current);
-        setPan(panRef.current);
+        commitDeltaToViewBox();
       }, 90);
     };
 
@@ -401,9 +437,9 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
       el.removeEventListener('wheel', handleWheelNative);
       if (wheelSyncTimerRef.current) clearTimeout(wheelSyncTimerRef.current);
     };
-  }, [applyTransformImmediate]);
+  }, [applyDeltaImmediate, commitDeltaToViewBox]);
 
-  // Memoized Indonesian Province Paths (pure CSS hover -> zero React re-renders on hover!)
+  // Memoized Indonesian Province Paths (pure CSS hover -> zero React re-renders)
   const provinceElements = useMemo(() => {
     return INDONESIA_PROVINCES.map((prov) => (
       <path key={prov.id} d={prov.path} className="indonesia-province cursor-pointer" />
@@ -436,7 +472,7 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     const nextIdx = (currentNodeIdx - 1 + visibleNodes.length) % visibleNodes.length;
     const nextNode = visibleNodes[nextIdx];
     setSelectedNode(nextNode);
-    flyTo(nextNode.x, nextNode.y, Math.max(3.5, zoomRef.current));
+    flyTo(nextNode.x, nextNode.y, Math.max(3.5, zoom));
   };
 
   const handleNextNode = () => {
@@ -444,7 +480,7 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     const nextIdx = (currentNodeIdx + 1) % visibleNodes.length;
     const nextNode = visibleNodes[nextIdx];
     setSelectedNode(nextNode);
-    flyTo(nextNode.x, nextNode.y, Math.max(3.5, zoomRef.current));
+    flyTo(nextNode.x, nextNode.y, Math.max(3.5, zoom));
   };
 
   // Mouse pan & hover handlers
@@ -453,7 +489,6 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     isDraggingRef.current = true;
     didMoveRef.current = false;
     dragStartRef.current = { x: e.clientX, y: e.clientY };
-    panStartRef.current = { ...panRef.current };
   };
 
   const handleMouseMove = (e: React.MouseEvent) => {
@@ -465,31 +500,23 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
         setIsDragging(true);
       }
 
-      const nextPan = {
-        x: panStartRef.current.x + dx,
-        y: panStartRef.current.y + dy,
-      };
-      panRef.current = nextPan;
-
+      deltaRef.current = { dx, dy, scale: deltaRef.current.scale };
       if (!rafIdRef.current) {
         rafIdRef.current = requestAnimationFrame(() => {
-          applyTransformImmediate(panRef.current.x, panRef.current.y, zoomRef.current, false);
+          applyDeltaImmediate(deltaRef.current.dx, deltaRef.current.dy, deltaRef.current.scale);
           rafIdRef.current = null;
         });
       }
       return;
     }
 
-    // Hover hit-test throttled per frame
+    // Hover hit-test throttled per animation frame
     const clientX = e.clientX;
     const clientY = e.clientY;
     if (!hoverRafRef.current) {
       hoverRafRef.current = requestAnimationFrame(() => {
         const hit = findNearestNode(clientX, clientY, false);
-        setHoveredNode((prev) => {
-          if (prev?.id === hit?.id) return prev;
-          return hit;
-        });
+        setHoveredNode((prev) => (prev?.id === hit?.id ? prev : hit));
         hoverRafRef.current = null;
       });
     }
@@ -507,9 +534,8 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     }
 
     if (wasDragging && moved) {
-      setPan({ ...panRef.current });
+      commitDeltaToViewBox();
     } else if (wasDragging && !moved) {
-      // Clean click on map -> check nearest node accurately
       const targetEl = e.target as HTMLElement | null;
       if (targetEl && svgRef.current?.contains(targetEl)) {
         const hit = findNearestNode(e.clientX, e.clientY, false);
@@ -524,7 +550,7 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
     if (isDraggingRef.current) {
       isDraggingRef.current = false;
       setIsDragging(false);
-      setPan({ ...panRef.current });
+      commitDeltaToViewBox();
     }
     setHoveredNode(null);
     if (rafIdRef.current) {
@@ -544,26 +570,16 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
       isDraggingRef.current = true;
       didMoveRef.current = false;
       dragStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      panStartRef.current = { ...panRef.current };
     } else if (e.touches.length === 2) {
       isDraggingRef.current = false;
       didMoveRef.current = true;
-      setIsDragging(true);
-
       const t0 = e.touches[0];
       const t1 = e.touches[1];
-      const dist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
-      const midX = (t0.clientX + t1.clientX) / 2;
-      const midY = (t0.clientY + t1.clientY) / 2;
-
       pinchRef.current = {
         active: true,
-        startDist: dist || 1,
-        startZoom: zoomRef.current,
-        startPanX: panRef.current.x,
-        startPanY: panRef.current.y,
-        startMidX: midX,
-        startMidY: midY,
+        startDist: Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY) || 1,
+        startMidX: (t0.clientX + t1.clientX) / 2,
+        startMidY: (t0.clientY + t1.clientY) / 2,
       };
     }
   };
@@ -576,14 +592,10 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
         didMoveRef.current = true;
       }
 
-      panRef.current = {
-        x: panStartRef.current.x + dx,
-        y: panStartRef.current.y + dy,
-      };
-
+      deltaRef.current = { dx, dy, scale: 1 };
       if (!rafIdRef.current) {
         rafIdRef.current = requestAnimationFrame(() => {
-          applyTransformImmediate(panRef.current.x, panRef.current.y, zoomRef.current, false);
+          applyDeltaImmediate(deltaRef.current.dx, deltaRef.current.dy, deltaRef.current.scale);
           rafIdRef.current = null;
         });
       }
@@ -597,9 +609,10 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
       const newMidX = (t0.clientX + t1.clientX) / 2;
       const newMidY = (t0.clientY + t1.clientY) / 2;
 
-      const scaleFactor = newDist / pinchRef.current.startDist;
-      const nextZoom = clampZoom(pinchRef.current.startZoom * scaleFactor);
-      const actualRatio = nextZoom / pinchRef.current.startZoom;
+      const baseZ = BASE_VB.w / viewBoxRef.current.w;
+      const rawScale = newDist / pinchRef.current.startDist;
+      const clampedZ = clampZoom(baseZ * rawScale);
+      const safeScale = clampedZ / baseZ;
 
       const rect = el.getBoundingClientRect();
       const centerX = rect.left + rect.width / 2;
@@ -609,23 +622,15 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
       const midDeltaX = newMidX - pinchRef.current.startMidX;
       const midDeltaY = newMidY - pinchRef.current.startMidY;
 
-      zoomRef.current = nextZoom;
-      if (nextZoom <= 1.02) {
-        panRef.current = { x: 0, y: 0 };
-      } else {
-        panRef.current = {
-          x: parseFloat(
-            (startOffsetX - (startOffsetX - pinchRef.current.startPanX) * actualRatio + midDeltaX).toFixed(2)
-          ),
-          y: parseFloat(
-            (startOffsetY - (startOffsetY - pinchRef.current.startPanY) * actualRatio + midDeltaY).toFixed(2)
-          ),
-        };
-      }
+      deltaRef.current = {
+        dx: startOffsetX * (1 - safeScale) + midDeltaX,
+        dy: startOffsetY * (1 - safeScale) + midDeltaY,
+        scale: safeScale,
+      };
 
       if (!rafIdRef.current) {
         rafIdRef.current = requestAnimationFrame(() => {
-          applyTransformImmediate(panRef.current.x, panRef.current.y, zoomRef.current, false);
+          applyDeltaImmediate(deltaRef.current.dx, deltaRef.current.dy, deltaRef.current.scale);
           rafIdRef.current = null;
         });
       }
@@ -655,26 +660,30 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
       isDraggingRef.current = false;
       pinchRef.current.active = false;
       setIsDragging(false);
-      setZoom(zoomRef.current);
-      setPan({ ...panRef.current });
+      commitDeltaToViewBox();
     } else if (e.touches.length === 1 && pinchRef.current.active) {
-      // Transition smoothly from pinch to 1-finger pan without jump
+      // Commit pinch cleanly before transitioning to 1-finger pan
+      commitDeltaToViewBox();
       pinchRef.current.active = false;
       isDraggingRef.current = true;
       dragStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-      panStartRef.current = { ...panRef.current };
     }
   };
 
-  // Top-layer labels so active/hovered/pillar labels are never obscured by neighboring pins
+  // Show tooltip ONLY for actively hovered or selected node (never permanently block Tasikmalaya/Jakarta!)
   const labelNodes = useMemo(() => {
-    return visibleNodes.filter(
-      (n) =>
-        n.id === hoveredNode?.id ||
-        n.id === selectedNode?.id ||
-        n.tipe === 'Pusat' ||
-        n.tipe === 'Utama'
-    );
+    const items: ZawiyahMapNode[] = [];
+    if (selectedNode && visibleNodes.some((n) => n.id === selectedNode.id)) {
+      items.push(selectedNode);
+    }
+    if (
+      hoveredNode &&
+      hoveredNode.id !== selectedNode?.id &&
+      visibleNodes.some((n) => n.id === hoveredNode.id)
+    ) {
+      items.push(hoveredNode);
+    }
+    return items;
   }, [visibleNodes, hoveredNode, selectedNode]);
 
   return (
@@ -731,7 +740,7 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
             >
               <ZoomOut className="w-4 h-4" />
             </button>
-            {(zoom > 1.05 || pan.x !== 0 || pan.y !== 0 || selectedNode || searchQuery || typeFilter !== 'ALL') && (
+            {(!isAtDefaultView || selectedNode || searchQuery || typeFilter !== 'ALL') && (
               <button
                 type="button"
                 onClick={handleResetZoom}
@@ -807,20 +816,16 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
         </div>
       </div>
 
-      {/* SVG Canvas with Fluid GPU Pan & Zoom */}
+      {/* SVG Canvas: Crisp Native Vector ViewBox + GPU Delta Transform Only During Gestures */}
       <div
         ref={canvasRef}
         className="w-full h-full flex items-center justify-center"
-        style={{
-          transform: `translate3d(${pan.x}px, ${pan.y}px, 0px) scale(${zoom})`,
-          transformOrigin: 'center center',
-          willChange: 'transform',
-        }}
+        style={{ transformOrigin: 'center center' }}
       >
         <svg
           ref={svgRef}
-          viewBox={MAP_DIMENSIONS.viewBox}
-          className="w-full h-full max-h-[96%]"
+          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
+          className="w-full h-full"
           style={{ overflow: 'visible' }}
         >
           {/* 1. Indonesian Province Paths */}
@@ -863,7 +868,7 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
                     />
                   )}
 
-                  {/* Lightweight pure-vector subtle shadow halo (replaces expensive SVG feDropShadow) */}
+                  {/* Lightweight pure-vector subtle shadow halo */}
                   <circle
                     cy={0.8}
                     r={baseRadius + 1}
@@ -942,7 +947,7 @@ export const NusantaraZawiyahMap: React.FC<NusantaraZawiyahMapProps> = ({
             })}
           </g>
 
-          {/* 4. TOP LAYER: Tooltip Labels (rendered after all pins so never overlapped) */}
+          {/* 4. TOP LAYER: Active Hover/Selected Tooltip Label */}
           <g id="map-labels" className="pointer-events-none">
             {labelNodes.map((node) => {
               const isPusat = node.tipe === 'Pusat';
