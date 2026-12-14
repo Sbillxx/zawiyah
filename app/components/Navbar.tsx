@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { motion, useScroll, useMotionValueEvent, AnimatePresence } from 'motion/react';
 import { Sun, Moon, ArrowUpRight } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
@@ -10,18 +10,27 @@ export const Navbar: React.FC = () => {
   const { scrollY } = useScroll();
   const { isDark, toggleTheme } = useTheme();
   const [isScrolledPastHero, setIsScrolledPastHero] = useState(false);
+  const thresholdRef = useRef(550);
+
+  useEffect(() => {
+    const updateThreshold = () => {
+      thresholdRef.current = window.innerHeight * 0.7;
+    };
+    updateThreshold();
+    window.addEventListener('resize', updateThreshold, { passive: true });
+    return () => window.removeEventListener('resize', updateThreshold);
+  }, []);
 
   useMotionValueEvent(scrollY, 'change', (latest) => {
-    // Switch state once user scrolls past 70% of the viewport (exiting the hero section)
-    const threshold = typeof window !== 'undefined' ? window.innerHeight * 0.7 : 550;
-    setIsScrolledPastHero(latest >= threshold);
+    const next = latest >= thresholdRef.current;
+    setIsScrolledPastHero((prev) => (prev === next ? prev : next));
   });
 
   return (
     <header
-      className={`fixed top-0 left-0 right-0 z-50 py-3 sm:py-4 px-4 sm:px-8 lg:px-12 pointer-events-none flex justify-between items-center transition-all duration-300 ${
+      className={`fixed top-0 left-0 right-0 z-50 py-3 sm:py-4 px-4 sm:px-8 lg:px-12 pointer-events-none flex justify-between items-center transition-colors duration-300 ${
         isScrolledPastHero
-          ? 'bg-[#FBF9F5]/90 dark:bg-[#131D12]/90 backdrop-blur-md border-b border-[#243324]/10 dark:border-white/10 shadow-xs'
+          ? 'bg-[#FBF9F5]/95 dark:bg-[#131D12]/95 sm:backdrop-blur-md border-b border-[#243324]/10 dark:border-white/10 shadow-xs'
           : ''
       }`}
     >

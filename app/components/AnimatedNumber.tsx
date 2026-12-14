@@ -42,14 +42,19 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
     };
 
     let animationFrameId: number;
+    let lastShown = decimals > 0 ? startValue.toFixed(decimals) : String(Math.round(startValue));
 
     const step = (timestamp: number) => {
       if (!startTimestamp) startTimestamp = timestamp;
       const progress = Math.min((timestamp - startTimestamp) / duration, 1);
       const easedProgress = easeOutCubic(progress);
-      
+
       const current = startValue + (endValue - startValue) * easedProgress;
-      setDisplayValue(current);
+      const nextKey = decimals > 0 ? current.toFixed(decimals) : String(Math.round(current));
+      if (nextKey !== lastShown) {
+        lastShown = nextKey;
+        setDisplayValue(current);
+      }
 
       if (progress < 1) {
         animationFrameId = requestAnimationFrame(step);

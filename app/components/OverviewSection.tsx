@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef } from 'react';
+import Image from 'next/image';
 import { motion, useScroll, useTransform } from 'motion/react';
 import { AnimatedNumber } from './AnimatedNumber';
 import { REPORT_METADATA } from '../data/reportData';
@@ -55,13 +56,19 @@ export const OverviewSection: React.FC = () => {
           ref={cardRef}
           className="relative h-[360px] sm:h-[520px] lg:h-[660px] w-full rounded-2xl sm:rounded-[3rem] overflow-hidden shadow-2xl bg-[#1F2B1D]"
         >
-          <motion.img
+          <motion.div
             style={{ y: imageY }}
-            src={IMAGES.zawiyahSanctuaryHall}
-            alt="Majelis Dzikir dan Pembinaan Ruhani Zawiyah Idrisiyyah"
-            referrerPolicy="no-referrer"
-            className="absolute top-0 left-0 w-full h-[135%] object-cover object-center max-w-none will-change-transform"
-          />
+            className="absolute -top-[10%] left-0 w-full h-[130%] will-change-transform"
+          >
+            <Image
+              src={IMAGES.zawiyahSanctuaryHall}
+              alt="Majelis Dzikir dan Pembinaan Ruhani Zawiyah Idrisiyyah"
+              fill
+              sizes="(max-width: 768px) 100vw, 1152px"
+              quality={90}
+              className="object-cover object-center"
+            />
+          </motion.div>
 
           {/* Subtle bottom gradient overlay for legibility */}
           <div className="absolute inset-0 bg-gradient-to-t from-[#1F2B1D]/95 via-[#1F2B1D]/40 to-transparent pointer-events-none z-10" />
@@ -69,7 +76,7 @@ export const OverviewSection: React.FC = () => {
           {/* Overlay Insight / "So What" */}
           <div className="absolute bottom-5 sm:bottom-10 left-4 sm:left-10 right-4 sm:right-10 z-20 flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-6 text-[#F4EFE6]">
             <div className="max-w-3xl">
-              <span className="inline-block text-[10px] sm:text-xs uppercase tracking-wider text-[#E8DCC4] font-semibold mb-2 bg-[#1F2B1D]/70 backdrop-blur-md px-3 py-1 rounded-full border border-white/15">
+              <span className="inline-block text-[10px] sm:text-xs uppercase tracking-wider text-[#E8DCC4] font-semibold mb-2 bg-[#1F2B1D]/85 sm:bg-[#1F2B1D]/70 sm:backdrop-blur-md px-3 py-1 rounded-full border border-white/15">
                 Pusat Pembinaan Ruhani & Khidmah Kejamaahan
               </span>
               <p className="font-display text-base sm:text-3xl lg:text-5xl leading-snug sm:leading-tight font-light text-[#F4EFE6] drop-shadow-md">

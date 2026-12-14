@@ -11,6 +11,9 @@ const nextConfig: NextConfig = {
     "localhost:3000",
     "127.0.0.1:3000",
   ],
+  images: {
+    formats: ['image/avif', 'image/webp'],
+  },
   experimental: {
     agentFeedback: true,
     agentUpgrade: "security",

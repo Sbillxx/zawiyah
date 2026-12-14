@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useMemo, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'motion/react';
 import { MapPin, BarChart3, Users, Crown, Building, Search, X, ArrowUpRight } from 'lucide-react';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -9,7 +10,18 @@ import {
   REGIONAL_CLUSTERS,
   ZawiyahMapNode,
 } from '../data/indonesiaMapData';
-import { NusantaraZawiyahMap } from './NusantaraZawiyahMap';
+
+const NusantaraZawiyahMap = dynamic(
+  () => import('./NusantaraZawiyahMap').then((m) => m.NusantaraZawiyahMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-[340px] sm:h-[500px] lg:h-[680px] bg-[#FBF9F5] dark:bg-[#152014] flex items-center justify-center text-xs text-[#657351] dark:text-[#A3B59E]">
+        Memuat Peta Sebaran Zawiyah...
+      </div>
+    ),
+  }
+);
 
 export const BoroughCorridorSection: React.FC = () => {
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');

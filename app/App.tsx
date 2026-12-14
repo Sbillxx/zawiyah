@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { motion, useScroll, useSpring } from 'motion/react';
+import { motion, useScroll, useSpring, MotionConfig } from 'motion/react';
 import { ThemeProvider } from './context/ThemeContext';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
@@ -37,7 +37,7 @@ function MainContent() {
       {/* Top Reading Progress Bar */}
       <motion.div
         style={{ scaleX }}
-        className="fixed top-0 left-0 right-0 h-1 bg-[#3B4D36] dark:bg-[#4A6D47] origin-left z-50 pointer-events-none transition-colors duration-300"
+        className="fixed top-0 left-0 right-0 h-1 bg-[#3B4D36] dark:bg-[#4A6D47] origin-left z-50 pointer-events-none will-change-transform"
       />
 
       {/* Main Report Flow: Hero, Overview Kejamaahan, & Peta Sebaran Nusantara */}
@@ -62,8 +62,10 @@ function MainContent() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <MainContent />
-    </ThemeProvider>
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <MainContent />
+      </ThemeProvider>
+    </MotionConfig>
   );
 }

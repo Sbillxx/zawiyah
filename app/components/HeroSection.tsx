@@ -38,13 +38,13 @@ export const HeroSection: React.FC = () => {
       {/* Foreground Content */}
       <motion.div
         style={{ y: textY, opacity }}
-        className="relative z-10 max-w-5xl mx-auto w-full flex flex-col items-center justify-center space-y-6 sm:space-y-8 text-[#F4EFE6] drop-shadow-[0_2px_24px_rgba(0,0,0,0.5)]"
+        className="relative z-10 max-w-5xl mx-auto w-full flex flex-col items-center justify-center space-y-6 sm:space-y-8 text-[#F4EFE6] will-change-transform"
       >
         <motion.div
           initial={{ opacity: 0, y: 30 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 90, damping: 20 }}
-          className="space-y-4 sm:space-y-6"
+          className="space-y-4 sm:space-y-6 [text-shadow:0_2px_18px_rgba(0,0,0,0.45)]"
         >
           <p className="text-xs sm:text-sm md:text-base font-semibold tracking-widest uppercase text-[#F4EFE6]">
             Sistem Administrasi Jamaah Zawiyah Idrisiyyah
@@ -66,7 +66,7 @@ export const HeroSection: React.FC = () => {
           transition={{ delay: 0.2, type: 'spring', stiffness: 90, damping: 20 }}
           className="w-full max-w-3xl sm:max-w-4xl mx-auto pt-2"
         >
-          <div className="relative aspect-video w-full rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl shadow-black/80 border border-white/15 bg-black/70 backdrop-blur-xs">
+          <div className="relative aspect-video w-full rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl shadow-black/80 border border-white/15 bg-black/80">
             {!isPlaying ? (
               <button
                 type="button"
@@ -80,6 +80,8 @@ export const HeroSection: React.FC = () => {
                   alt="Thumbnail Video Zawiyah"
                   className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                   loading="eager"
+                  decoding="async"
+                  fetchPriority="high"
                 />
 
                 {/* Ambient Dark Gradient on Poster */}
@@ -87,13 +89,13 @@ export const HeroSection: React.FC = () => {
 
                 {/* Sleek Center Play Button */}
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#1F2B1D]/80 border border-white/30 backdrop-blur-md flex items-center justify-center text-[#F4EFE6] shadow-xl group-hover:scale-110 group-hover:bg-[#2C3E29] transition-all duration-300">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-[#1F2B1D]/85 border border-white/30 sm:backdrop-blur-md flex items-center justify-center text-[#F4EFE6] shadow-xl group-hover:scale-110 group-hover:bg-[#2C3E29] transition-transform duration-300">
                     <Play className="w-7 h-7 sm:w-9 sm:h-9 ml-1 fill-current" />
                   </div>
                 </div>
 
                 {/* Bottom Badge Info */}
-                <div className="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 flex items-center gap-2 text-xs sm:text-sm text-[#F4EFE6]/90 font-medium bg-black/50 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10">
+                <div className="absolute bottom-4 left-4 sm:bottom-6 sm:left-6 flex items-center gap-2 text-xs sm:text-sm text-[#F4EFE6]/90 font-medium bg-black/65 sm:bg-black/50 sm:backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   <span>Klik untuk memutar video</span>
                 </div>
