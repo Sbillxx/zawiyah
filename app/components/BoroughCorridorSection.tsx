@@ -13,6 +13,7 @@ import { NusantaraZawiyahMap } from './NusantaraZawiyahMap';
 
 export const BoroughCorridorSection: React.FC = () => {
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
+  const [focusedMapNode, setFocusedMapNode] = useState<ZawiyahMapNode | null>(null);
   const [listSearch, setListSearch] = useState('');
   const [listTypeFilter, setListTypeFilter] = useState<'ALL' | 'Pusat' | 'Utama' | 'Cabang'>('ALL');
   const containerRef = useRef<HTMLDivElement>(null);
@@ -106,6 +107,7 @@ export const BoroughCorridorSection: React.FC = () => {
   };
 
   const handleSelectZawiyahFromList = (node: ZawiyahMapNode) => {
+    setFocusedMapNode(node);
     setViewMode('map');
     scrollToCardTop();
   };
@@ -190,7 +192,7 @@ export const BoroughCorridorSection: React.FC = () => {
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.2 }}
                 >
-                  <NusantaraZawiyahMap nodes={liveNodes} />
+                  <NusantaraZawiyahMap nodes={liveNodes} focusedNode={focusedMapNode} />
                 </motion.div>
               ) : (
                 <motion.div

@@ -92,3 +92,40 @@ html {
   animation: corridorFlow 3s linear infinite;
   will-change: stroke-dashoffset;
 }
+
+/* Lightweight CSS hover for SVG province paths (avoids React re-renders) */
+.indonesia-province {
+  fill: #EAE4D9;
+  stroke: #C8C2B3;
+  stroke-width: 0.5;
+  transition: fill 0.15s ease, stroke 0.15s ease;
+}
+.indonesia-province:hover {
+  fill: #E5E0D2;
+  stroke: #BDB7A7;
+}
+.dark .indonesia-province {
+  fill: #1C291B;
+  stroke: #283826;
+}
+.dark .indonesia-province:hover {
+  fill: #2A3C28;
+  stroke: #4B6B48;
+}
+
+@keyframes mapPinPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.map-pin-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mapPinPulse 2.4s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
